@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ArrowUp, Check } from 'lucide-react';
+import { motion } from 'motion/react';
+import { ArrowUp, Check, RotateCcw } from 'lucide-react';
 
 interface SpecRow {
   label: string;
@@ -51,8 +52,15 @@ const SPECIFICATIONS: readonly SpecRow[] = [
 ] as const;
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const EASE_ARCHITECTURAL = [0.16, 1, 0.3, 1] as const;
 
-export const SpecsAndReserveSection: React.FC = () => {
+interface SpecsAndReserveSectionProps {
+  onReplayIntro?: () => void;
+}
+
+export const SpecsAndReserveSection: React.FC<SpecsAndReserveSectionProps> = ({
+  onReplayIntro,
+}) => {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [confirmedEmail, setConfirmedEmail] = useState<string | null>(null);
@@ -83,37 +91,63 @@ export const SpecsAndReserveSection: React.FC = () => {
       >
         <div className="mx-auto w-full max-w-[1200px] px-5 sm:px-8 md:px-10">
           <div className="max-w-2xl mb-12 sm:mb-16">
-            <p className="text-[11px] font-semibold tracking-[0.2em] uppercase text-[#71717A] mb-3.5">
+            <motion.p
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ duration: 0.65, ease: EASE_ARCHITECTURAL }}
+              className="text-[11px] font-semibold tracking-[0.2em] uppercase text-[#71717A] mb-3.5"
+            >
               Specifications
-            </p>
-            <h2
+            </motion.p>
+            <motion.h2
+              initial={{ opacity: 0, y: 24 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ duration: 0.78, delay: 0.08, ease: EASE_ARCHITECTURAL }}
               className="text-[clamp(2.25rem,4.6vw,3.75rem)] font-semibold tracking-[-0.032em] leading-[1.04] text-[#000000] mb-5"
               style={{ textWrap: 'balance' }}
             >
               Precision down to the millimeter.
-            </h2>
-            <p className="text-[16px] sm:text-[18px] leading-[1.6] font-normal text-[#52525B]">
+            </motion.h2>
+            <motion.p
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ duration: 0.78, delay: 0.16, ease: EASE_ARCHITECTURAL }}
+              className="text-[16px] sm:text-[18px] leading-[1.6] font-normal text-[#52525B]"
+            >
               Every optical sensor, brushless motor, and dock mechanism calibrated as one quiet
               architectural instrument.
-            </p>
+            </motion.p>
           </div>
 
           <dl className="grid grid-cols-1 md:grid-cols-2 border-t border-[#000000]/[0.12]">
-            {SPECIFICATIONS.map((spec) => (
-              <div
+            {SPECIFICATIONS.map((spec, idx) => (
+              <motion.div
                 key={spec.label}
+                initial={{ opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{
+                  duration: 0.65,
+                  delay: (idx % 2) * 0.06 + Math.floor(idx / 2) * 0.04,
+                  ease: EASE_ARCHITECTURAL,
+                }}
                 className="py-6 sm:py-8 md:odd:pr-10 md:even:pl-10 md:odd:border-r border-b border-[#000000]/[0.1] flex flex-col justify-between gap-2"
               >
                 <dt className="text-[11px] font-semibold tracking-[0.16em] uppercase text-[#71717A]">
                   {spec.label}
                 </dt>
-                <dd className="text-[clamp(1.3rem,2.1vw,1.65rem)] font-semibold tracking-[-0.024em] leading-tight text-[#000000] tabular-nums">
-                  {spec.value}
+                <dd className="flex flex-col gap-2">
+                  <span className="text-[clamp(1.3rem,2.1vw,1.65rem)] font-semibold tracking-[-0.024em] leading-tight text-[#000000] tabular-nums">
+                    {spec.value}
+                  </span>
+                  <span className="text-[14px] leading-[1.55] font-normal text-[#52525B]">
+                    {spec.detail}
+                  </span>
                 </dd>
-                <p className="text-[14px] leading-[1.55] font-normal text-[#52525B]">
-                  {spec.detail}
-                </p>
-              </div>
+              </motion.div>
             ))}
           </dl>
         </div>
@@ -126,7 +160,13 @@ export const SpecsAndReserveSection: React.FC = () => {
         className="relative z-20 w-full bg-transparent pb-20 sm:pb-24 lg:pb-32"
       >
         <div className="mx-auto w-full max-w-[1200px] px-5 sm:px-8 md:px-10">
-          <div className="rounded-2xl bg-white border border-[#000000]/[0.12] shadow-soft p-7 sm:p-12 lg:p-16">
+          <motion.div
+            initial={{ opacity: 0, y: 32, scale: 0.985 }}
+            whileInView={{ opacity: 1, y: 0, scale: 1 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.85, ease: EASE_ARCHITECTURAL }}
+            className="rounded-2xl bg-white border border-[#000000]/[0.12] shadow-soft p-7 sm:p-12 lg:p-16"
+          >
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-end">
               <div className="lg:col-span-7">
                 <p className="text-[11px] font-semibold tracking-[0.2em] uppercase text-[#71717A] mb-3.5">
@@ -165,7 +205,12 @@ export const SpecsAndReserveSection: React.FC = () => {
                 </div>
 
                 {confirmedEmail ? (
-                  <div className="flex flex-col gap-3">
+                  <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.45, ease: EASE_ARCHITECTURAL }}
+                    className="flex flex-col gap-3"
+                  >
                     <div className="flex items-start gap-2.5 text-[#000000]">
                       <span className="mt-0.5 w-5 h-5 rounded-full bg-[#000000] text-white inline-flex items-center justify-center shrink-0">
                         <Check className="w-3 h-3" strokeWidth={2.5} />
@@ -186,7 +231,7 @@ export const SpecsAndReserveSection: React.FC = () => {
                     >
                       Use a different email
                     </button>
-                  </div>
+                  </motion.div>
                 ) : (
                   <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-2.5">
                     <label htmlFor="reserve-email" className="sr-only">
@@ -222,13 +267,19 @@ export const SpecsAndReserveSection: React.FC = () => {
                 )}
               </div>
             </div>
-          </div>
+          </motion.div>
         </div>
       </section>
 
       {/* MONOLITHIC ARCHITECTURAL FOOTER */}
-      <footer className="relative z-20 w-full bg-[#09090B] text-white">
-        <div className="mx-auto w-full max-w-[1200px] px-5 sm:px-8 md:px-10 pt-16 sm:pt-20 lg:pt-24 pb-10 sm:pb-12">
+      <footer className="relative z-20 w-full bg-[#09090B] text-white overflow-hidden">
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.8, ease: EASE_ARCHITECTURAL }}
+          className="mx-auto w-full max-w-[1200px] px-5 sm:px-8 md:px-10 pt-16 sm:pt-20 lg:pt-24 pb-10 sm:pb-12"
+        >
           <div className="grid grid-cols-1 md:grid-cols-12 gap-12 lg:gap-16 pb-14 sm:pb-16 border-b border-white/[0.12]">
             {/* Brand Lockup & Editorial Summary */}
             <div className="md:col-span-5">
@@ -313,21 +364,33 @@ export const SpecsAndReserveSection: React.FC = () => {
             </div>
           </div>
 
-          {/* Bottom Legal & Back-to-Top Row */}
+          {/* Bottom Legal & Subtle Controls Row */}
           <div className="pt-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <p className="text-[12.5px] font-normal text-white/50">
               © 2026 Xiaomi Robot Vacuum 6 Max. Architectural Floor Care.
             </p>
-            <button
-              type="button"
-              onClick={scrollToTop}
-              className="inline-flex items-center gap-2 text-[12.5px] font-semibold text-white/75 hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <span>Back to top</span>
-              <ArrowUp className="w-3.5 h-3.5" strokeWidth={2} />
-            </button>
+            <div className="flex items-center gap-6 shrink-0">
+              {onReplayIntro && (
+                <button
+                  type="button"
+                  onClick={onReplayIntro}
+                  className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-white/55 hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" strokeWidth={2} />
+                  <span>Replay intro</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={scrollToTop}
+                className="inline-flex items-center gap-2 text-[12.5px] font-semibold text-white/75 hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span>Back to top</span>
+                <ArrowUp className="w-3.5 h-3.5" strokeWidth={2} />
+              </button>
+            </div>
           </div>
-        </div>
+        </motion.div>
       </footer>
     </>
   );

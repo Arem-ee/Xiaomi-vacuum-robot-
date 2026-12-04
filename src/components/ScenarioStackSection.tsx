@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { motion, useScroll, useTransform } from 'motion/react';
 import underSofaImg from '../assets/images/scenario_under_sofa_1796309315346.jpg';
 import edgeSweepImg from '../assets/images/scenario_edge_sweep_1796309315172.jpg';
 import surfaceTransitionImg from '../assets/images/scenario_surface_transition_1796309316089.jpg';
@@ -118,22 +119,33 @@ const SCENARIOS: readonly ScenarioItem[] = [
   },
 ] as const;
 
+interface LeavingCard {
+  idx: number;
+  dir: 'next' | 'prev';
+  seq: number;
+}
+
 const FLIP_INTERVAL_MS = 3400;
 const LEAVE_DURATION_MS = 680;
 
 export const ScenarioStackSection: React.FC = () => {
   const [activeIndex, setActiveIndex] = useState(0);
-  const [leavingIndex, setLeavingIndex] = useState<number | null>(null);
-  const [flipDir, setFlipDir] = useState<'next' | 'prev'>('next');
+  const [leavingCards, setLeavingCards] = useState<LeavingCard[]>([]);
   const [interactionTick, setInteractionTick] = useState(0);
   const [isVisible, setIsVisible] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
   const sectionRef = useRef<HTMLElement | null>(null);
-  const leaveTimeoutRef = useRef<number | null>(null);
+  const activeIndexRef = useRef(0);
+  const leaveTimeoutsRef = useRef<number[]>([]);
+  const seqRef = useRef(0);
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
   const didDragRef = useRef(false);
+
+  useEffect(() => {
+    activeIndexRef.current = activeIndex;
+  }, [activeIndex]);
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -166,20 +178,24 @@ export const ScenarioStackSection: React.FC = () => {
       if (isManual) {
         setInteractionTick((n) => n + 1);
       }
-      setFlipDir(dir);
-      setActiveIndex((prev) => {
-        if (!prefersReducedMotion) {
-          setLeavingIndex(prev);
-          if (leaveTimeoutRef.current !== null) {
-            window.clearTimeout(leaveTimeoutRef.current);
-          }
-          leaveTimeoutRef.current = window.setTimeout(() => {
-            setLeavingIndex(null);
-            leaveTimeoutRef.current = null;
-          }, LEAVE_DURATION_MS);
-        }
-        return dir === 'next' ? (prev + 1) % total : (prev - 1 + total) % total;
-      });
+      const prev = activeIndexRef.current;
+      const next = dir === 'next' ? (prev + 1) % total : (prev - 1 + total) % total;
+      activeIndexRef.current = next;
+
+      if (!prefersReducedMotion) {
+        const seq = ++seqRef.current;
+        setLeavingCards((list) => [
+          ...list.filter((item) => item.idx !== prev),
+          { idx: prev, dir, seq },
+        ]);
+        const tid = window.setTimeout(() => {
+          setLeavingCards((list) => list.filter((item) => item.seq !== seq));
+          leaveTimeoutsRef.current = leaveTimeoutsRef.current.filter((id) => id !== tid);
+        }, LEAVE_DURATION_MS);
+        leaveTimeoutsRef.current.push(tid);
+      }
+
+      setActiveIndex(next);
     },
     [prefersReducedMotion, total]
   );
@@ -199,9 +215,8 @@ export const ScenarioStackSection: React.FC = () => {
 
   useEffect(() => {
     return () => {
-      if (leaveTimeoutRef.current !== null) {
-        window.clearTimeout(leaveTimeoutRef.current);
-      }
+      leaveTimeoutsRef.current.forEach((tid) => window.clearTimeout(tid));
+      leaveTimeoutsRef.current = [];
     };
   }, []);
 
@@ -241,6 +256,14 @@ export const ScenarioStackSection: React.FC = () => {
     triggerStep(dir, true);
   };
 
+  const { scrollYProgress } = useScroll({
+    target: sectionRef,
+    offset: ['start end', 'end start'],
+  });
+  const stageScale = useTransform(scrollYProgress, [0, 0.3, 0.72, 1], [0.94, 1, 1, 0.97]);
+  const stageOpacity = useTransform(scrollYProgress, [0, 0.25, 0.8, 1], [0.75, 1, 1, 0.82]);
+  const stageY = useTransform(scrollYProgress, [0, 0.3, 0.72, 1], ['4%', '0%', '0%', '6%']);
+
   return (
     <section
       id="residence"
@@ -253,13 +276,18 @@ export const ScenarioStackSection: React.FC = () => {
       aria-label="Xiaomi Robot Vacuum 6 Max real-world cleaning scenarios. Click left or right to switch scenes."
       className="relative z-20 w-full h-[100dvh] min-h-[380px] bg-[#09090B] overflow-hidden select-none touch-pan-y outline-none"
     >
+      <motion.div
+        style={prefersReducedMotion ? undefined : { scale: stageScale, opacity: stageOpacity, y: stageY }}
+        className="relative w-full h-full will-change-transform"
+      >
       {SCENARIOS.map((scenario, idx) => {
-        const isLeaving = idx === leavingIndex;
+        const leavingEntry = leavingCards.find((item) => item.idx === idx);
+        const isLeaving = Boolean(leavingEntry);
         const slot = (idx - activeIndex + total) % total;
         const isFront = slot === 0;
         const isAdjacentUnderneath = slot === 1 || slot === total - 1;
 
-        const leaveTranslate = flipDir === 'next' ? '-102%' : '102%';
+        const leaveTranslate = leavingEntry?.dir === 'prev' ? '102%' : '-102%';
         const transform = isLeaving
           ? `translate3d(${leaveTranslate}, 0, 0) scale(1)`
           : isFront
@@ -269,7 +297,7 @@ export const ScenarioStackSection: React.FC = () => {
           : 'translate3d(0, 0, 0) scale(0.90)';
 
         const opacity = isLeaving || isFront || isAdjacentUnderneath ? 1 : 0;
-        const zIndex = isLeaving ? total + 5 : total - slot;
+        const zIndex = leavingEntry ? total + 5 + leavingEntry.seq : total - slot;
 
         return (
           <div
@@ -287,9 +315,9 @@ export const ScenarioStackSection: React.FC = () => {
             }}
             className={`absolute inset-0 w-full h-full overflow-hidden bg-[#18181B] ${
               isLeaving
-                ? flipDir === 'next'
-                  ? 'shadow-[24px_0_60px_rgba(0,0,0,0.45)]'
-                  : 'shadow-[-24px_0_60px_rgba(0,0,0,0.45)]'
+                ? leavingEntry?.dir === 'prev'
+                  ? 'shadow-[-24px_0_60px_rgba(0,0,0,0.45)]'
+                  : 'shadow-[24px_0_60px_rgba(0,0,0,0.45)]'
                 : ''
             }`}
           >
@@ -358,14 +386,15 @@ export const ScenarioStackSection: React.FC = () => {
         type="button"
         onClick={() => handleZoneClick('prev')}
         aria-label="Previous scenario"
-        className="absolute inset-y-0 left-0 w-1/2 z-[60] bg-transparent border-0 cursor-pointer focus:outline-none"
+        className="absolute inset-y-0 left-0 w-1/2 z-[60] bg-transparent border-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60"
       />
       <button
         type="button"
         onClick={() => handleZoneClick('next')}
         aria-label="Next scenario"
-        className="absolute inset-y-0 right-0 w-1/2 z-[60] bg-transparent border-0 cursor-pointer focus:outline-none"
+        className="absolute inset-y-0 right-0 w-1/2 z-[60] bg-transparent border-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60"
       />
+      </motion.div>
     </section>
   );
 };

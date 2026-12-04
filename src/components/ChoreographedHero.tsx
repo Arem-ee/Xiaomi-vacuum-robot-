@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import { RotateCcw } from 'lucide-react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
@@ -305,12 +307,16 @@ export const ChoreographedHero: React.FC<ChoreographedHeroProps> = ({
 
   const [phase, setPhase] = useState<HeroPhase>('intro');
   const [wordIndex, setWordIndex] = useState(0);
+  const [introRunId, setIntroRunId] = useState(0);
   const [lettersVisible, setLettersVisible] = useState(false);
   const [wordPopped, setWordPopped] = useState(false);
 
   const particlesRef = useRef<Particle[]>([]);
   const trailRef = useRef<TrailPoint[]>([]);
   const phaseRef = useRef<HeroPhase>('intro');
+  const forceIntroRef = useRef(false);
+  const restartingToTopRef = useRef(false);
+  const replayFallbackTimerRef = useRef<number | null>(null);
   const finishRef = useRef<VacuumFinish>(finish);
   const rigRef = useRef<XiaomiVacuumRig | null>(null);
   const baseStationRef = useRef<XiaomiBaseStationRig | null>(null);
@@ -343,6 +349,9 @@ export const ChoreographedHero: React.FC<ChoreographedHeroProps> = ({
 
   useEffect(() => {
     phaseRef.current = phase;
+    if (phase === 'revealed') {
+      forceIntroRef.current = false;
+    }
   }, [phase]);
 
   useEffect(() => {
@@ -401,6 +410,12 @@ export const ChoreographedHero: React.FC<ChoreographedHeroProps> = ({
   }, []);
 
   const skipToReveal = useCallback(() => {
+    if (replayFallbackTimerRef.current !== null) {
+      window.clearTimeout(replayFallbackTimerRef.current);
+      replayFallbackTimerRef.current = null;
+    }
+    restartingToTopRef.current = false;
+    forceIntroRef.current = false;
     const container = containerRef.current;
     if (!container) return;
     const rect = container.getBoundingClientRect();
@@ -411,9 +426,71 @@ export const ChoreographedHero: React.FC<ChoreographedHeroProps> = ({
     vacStateRef.current.smoothedAngle = REST_YAW_DEG;
     vacStateRef.current.visible = true;
     vacStateRef.current.pitchDeg = HERO_PITCH_DEG;
+    if (webglMountRef.current) {
+      webglMountRef.current.style.visibility = 'visible';
+    }
     setLettersVisible(false);
     setWordPopped(false);
     setPhase('revealed');
+  }, []);
+
+  const beginFreshIntro = useCallback(() => {
+    if (replayFallbackTimerRef.current !== null) {
+      window.clearTimeout(replayFallbackTimerRef.current);
+      replayFallbackTimerRef.current = null;
+    }
+    restartingToTopRef.current = false;
+    forceIntroRef.current = true;
+    if (window.scrollY > 4) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    particlesRef.current = [];
+    trailRef.current = [];
+    letterRefs.current = [];
+    scrollDockRef.current = { curr: 0, target: 0 };
+    pointerTiltRef.current = { targetX: 0, targetY: 0, currX: 0, currY: 0 };
+    vacStateRef.current.visible = false;
+    vacStateRef.current.distTraveled = 0;
+    vacStateRef.current.currentSpeed = 0;
+    vacStateRef.current.lastTrailDist = -100;
+    vacStateRef.current.pitchDeg = CLEANING_PITCH_DEG;
+    if (rigRef.current) rigRef.current.root.visible = false;
+    if (baseStationRef.current) baseStationRef.current.root.visible = false;
+    if (webglMountRef.current) {
+      webglMountRef.current.style.visibility = 'visible';
+    }
+    setLettersVisible(false);
+    setWordPopped(false);
+    setWordIndex(0);
+    setIntroRunId((n) => n + 1);
+    setPhase('intro');
+  }, []);
+
+  const restartIntro = useCallback(() => {
+    if (replayFallbackTimerRef.current !== null) {
+      window.clearTimeout(replayFallbackTimerRef.current);
+      replayFallbackTimerRef.current = null;
+    }
+    if (window.scrollY <= 24) {
+      beginFreshIntro();
+      return;
+    }
+    restartingToTopRef.current = true;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    replayFallbackTimerRef.current = window.setTimeout(() => {
+      if (restartingToTopRef.current) {
+        beginFreshIntro();
+      }
+    }, 1350);
+  }, [beginFreshIntro]);
+
+  useEffect(() => {
+    return () => {
+      if (replayFallbackTimerRef.current !== null) {
+        window.clearTimeout(replayFallbackTimerRef.current);
+        replayFallbackTimerRef.current = null;
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -426,6 +503,12 @@ export const ChoreographedHero: React.FC<ChoreographedHeroProps> = ({
   // If user starts scrolling down (or loads already scrolled), reveal immediately so docking responds
   useEffect(() => {
     const onScroll = () => {
+      if (restartingToTopRef.current) {
+        if (window.scrollY <= 24) {
+          beginFreshIntro();
+        }
+        return;
+      }
       if (phaseRef.current !== 'revealed' && window.scrollY > window.innerHeight * 0.14) {
         skipToReveal();
       }
@@ -433,13 +516,13 @@ export const ChoreographedHero: React.FC<ChoreographedHeroProps> = ({
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
-  }, [skipToReveal]);
+  }, [beginFreshIntro, skipToReveal]);
 
   // Intro word reveal -> pop -> scatter -> littered
   useEffect(() => {
     if (phase !== 'intro') return;
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (mq.matches) return;
+    if (mq.matches && !forceIntroRef.current) return;
 
     const currentWord = INTRO_WORDS[wordIndex];
     if (!currentWord) return;
@@ -481,7 +564,7 @@ export const ChoreographedHero: React.FC<ChoreographedHeroProps> = ({
     return () => {
       timers.forEach((t) => window.clearTimeout(t));
     };
-  }, [phase, wordIndex, spawnBlastFromLetters]);
+  }, [phase, wordIndex, introRunId, spawnBlastFromLetters]);
 
   // Calm pause while littered before vacuum glides in from top-right corner
   useEffect(() => {
@@ -1229,7 +1312,7 @@ export const ChoreographedHero: React.FC<ChoreographedHeroProps> = ({
   const showSkip = phase === 'intro' || phase === 'littered' || phase === 'cleaning';
 
   return (
-    <div className="relative w-full bg-[#FAFAFA] select-none">
+    <div id="top" className="relative w-full bg-[#FAFAFA] select-none">
       {/* Subtle architectural radial floor illumination spanning hero & dock stage */}
       <div
         aria-hidden="true"
@@ -1272,6 +1355,15 @@ export const ChoreographedHero: React.FC<ChoreographedHeroProps> = ({
             >
               Xiaomi
             </a>
+            <button
+              type="button"
+              onClick={restartIntro}
+              aria-label="Replay intro animation"
+              className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#52525B] hover:text-[#000000] transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="w-3.5 h-3.5" strokeWidth={2} />
+              <span>Replay intro</span>
+            </button>
           </div>
         </header>
 
@@ -1290,7 +1382,7 @@ export const ChoreographedHero: React.FC<ChoreographedHeroProps> = ({
             <div className="flex items-center justify-center">
               {currentWord.split('').map((char, idx) => (
                 <span
-                  key={`${wordIndex}-${idx}`}
+                  key={`run-${introRunId}-${wordIndex}-${idx}`}
                   ref={(el) => {
                     letterRefs.current[idx] = el;
                   }}
@@ -1372,23 +1464,45 @@ export const ChoreographedHero: React.FC<ChoreographedHeroProps> = ({
 
             {/* Right Column: Architectural Value Statement */}
             <div className="md:col-span-7 max-w-xl mx-auto md:mx-0">
-              <p className="text-[11px] font-semibold tracking-[0.18em] uppercase text-[#18181B] mb-3 md:mb-5">
+              <motion.p
+                initial={{ opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.25 }}
+                transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+                className="text-[11px] font-semibold tracking-[0.18em] uppercase text-[#18181B] mb-3 md:mb-5"
+              >
                 Autonomous Architecture
-              </p>
-              <h2
+              </motion.p>
+              <motion.h2
+                initial={{ opacity: 0, y: 26 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.25 }}
+                transition={{ duration: 0.8, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
                 className="text-[clamp(2rem,4.2vw,3.35rem)] font-semibold tracking-[-0.028em] leading-[1.08] text-[#000000] mb-4 md:mb-6"
                 style={{ textWrap: 'balance' }}
               >
                 Silent autonomy shaped for modern architecture.
-              </h2>
-              <p className="text-[15px] md:text-[17px] leading-[1.6] md:leading-[1.68] font-medium text-[#18181B] mb-7 md:mb-12">
+              </motion.h2>
+              <motion.p
+                initial={{ opacity: 0, y: 24 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.25 }}
+                transition={{ duration: 0.8, delay: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                className="text-[15px] md:text-[17px] leading-[1.6] md:leading-[1.68] font-medium text-[#18181B] mb-7 md:mb-12"
+              >
                 Engineered around solid-state 3D Time-of-Flight optics and an acoustic-damped
                 brushless drivetrain, the 6 Max maps rooms in silence—then backs cleanly into
                 its monolithic dock to seal debris, refresh its mop pad, and recharge without
                 intervention.
-              </p>
+              </motion.p>
 
-              <div className="grid grid-cols-3 gap-4 sm:gap-6 lg:gap-10 pt-6 md:pt-8 border-t border-[#000000]/[0.12]">
+              <motion.div
+                initial={{ opacity: 0, y: 22 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.25 }}
+                transition={{ duration: 0.8, delay: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                className="grid grid-cols-3 gap-4 sm:gap-6 lg:gap-10 pt-6 md:pt-8 border-t border-[#000000]/[0.12]"
+              >
                 <div>
                   <div className="text-[clamp(1.25rem,2.4vw,2.15rem)] font-semibold tracking-[-0.025em] text-[#000000] tabular-nums">
                     18,000 Pa
@@ -1413,7 +1527,7 @@ export const ChoreographedHero: React.FC<ChoreographedHeroProps> = ({
                     Low-profile chassis
                   </div>
                 </div>
-              </div>
+              </motion.div>
             </div>
           </div>
         </div>
@@ -1426,7 +1540,7 @@ export const ChoreographedHero: React.FC<ChoreographedHeroProps> = ({
       <BaseStationArchitectureSection />
 
       {/* SECTION 5 & 6: TECHNICAL SPECIFICATIONS, RESERVATION & FOOTER */}
-      <SpecsAndReserveSection />
+      <SpecsAndReserveSection onReplayIntro={restartIntro} />
     </div>
   );
 };
