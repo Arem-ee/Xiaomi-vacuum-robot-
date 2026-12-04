@@ -1,10 +1,15 @@
 import * as THREE from 'three';
 import { VacuumFinish } from './xiaomiVacuumModel';
 
+export type DockCycleMode = 'idle' | 'empty' | 'wash' | 'xray';
+
 export interface XiaomiBaseStationRig {
   root: THREE.Group;
   setDockGlow: (intensity: number) => void;
   setFinish: (finish: VacuumFinish) => void;
+  setXRay: (intensity: number) => void;
+  setEvening: (eveningBlend: number) => void;
+  setCycle: (cycle: DockCycleMode, timeSec: number, globalXRay: number, dockPresence: number) => void;
   dispose: () => void;
 }
 
@@ -352,6 +357,21 @@ export function createXiaomiBaseStationModel(
   shadowMesh.position.set(0.05, 0.0015, 0.25);
   root.add(shadowMesh);
 
+  // Crisp architectural floor datum ring anchoring the cantilevered tower in space
+  const floorDatumGeo = trackGeo(new THREE.RingGeometry(1.74, 1.755, 72));
+  floorDatumGeo.rotateX(-Math.PI / 2);
+  const floorDatumMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x09090b,
+      transparent: true,
+      opacity: 0.09,
+      depthWrite: false,
+    })
+  );
+  const floorDatumMesh = new THREE.Mesh(floorDatumGeo, floorDatumMat);
+  floorDatumMesh.position.set(0, 0.002, 0.26);
+  root.add(floorDatumMesh);
+
   // --------------------------------------------------------------------------
   // 2. SHARED ARCHITECTURAL MATERIALS (Contrasting Satin Graphite + Matte Charcoal)
   // --------------------------------------------------------------------------
@@ -445,8 +465,9 @@ export function createXiaomiBaseStationModel(
   upperTowerMesh.receiveShadow = true;
   root.add(upperTowerMesh);
 
-  // Flush top service lid recessed inside dark rim reveal
-  const lidPlateGeo = trackGeo(new THREE.PlaneGeometry(towerW - 0.08, towerD - 0.08));
+  // Flush hinged top service lid recessed inside dark rim reveal
+  const lidD = towerD - 0.08;
+  const lidPlateGeo = trackGeo(new THREE.PlaneGeometry(towerW - 0.08, lidD));
   lidPlateGeo.rotateX(-Math.PI / 2);
   const lidPlateMat = trackMat(
     new THREE.MeshPhysicalMaterial({
@@ -459,12 +480,17 @@ export function createXiaomiBaseStationModel(
       polygonOffsetUnits: -1,
     })
   );
-  const lidPlate = new THREE.Mesh(lidPlateGeo, lidPlateMat);
-  lidPlate.position.set(0, 3.10, towerCenterZ);
-  lidPlate.receiveShadow = true;
-  root.add(lidPlate);
+  const lidHingeGroup = new THREE.Group();
+  const hingeZ = towerCenterZ - lidD / 2;
+  lidHingeGroup.position.set(0, 3.10, hingeZ);
+  root.add(lidHingeGroup);
 
-  // Signature centered metallic "mi" emblem (matching image_ca92cab2.png)
+  const lidPlate = new THREE.Mesh(lidPlateGeo, lidPlateMat);
+  lidPlate.position.set(0, 0, lidD / 2);
+  lidPlate.receiveShadow = true;
+  lidHingeGroup.add(lidPlate);
+
+  // Signature centered metallic "mi" emblem
   const badgeGeo = trackGeo(new THREE.PlaneGeometry(0.115, 0.115));
   const badgeMat = trackMat(
     new THREE.MeshPhysicalMaterial({
@@ -482,7 +508,7 @@ export function createXiaomiBaseStationModel(
   root.add(badgeMesh);
 
   // Discreet hairline status micro-LED right above seam (dormant until docked)
-  const ledGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.01, 0.008));
+  const ledGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.012, 0.01));
   const ledMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0x334155,
@@ -495,6 +521,21 @@ export function createXiaomiBaseStationModel(
   const ledMesh = new THREE.Mesh(ledGeo, ledMat);
   ledMesh.position.set(0, 1.55, towerCenterZ + towerD / 2 + 0.015);
   root.add(ledMesh);
+
+  // Architectural under-cantilever bay illumination bar (activates during dock cycles)
+  const bayBarGeo = trackGeo(new THREE.BoxGeometry(1.36, 0.012, 0.04));
+  const bayBarMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0,
+      roughness: 0.2,
+      metalness: 0.1,
+    })
+  );
+  const bayBarMesh = new THREE.Mesh(bayBarGeo, bayBarMat);
+  bayBarMesh.position.set(0, 0.695, 0.16);
+  root.add(bayBarMesh);
 
   // --------------------------------------------------------------------------
   // 4. CONTINUOUS REAR VERTICAL SPINE (y = 0.0 .. 0.74, open sides under cantilever!)
@@ -618,12 +659,248 @@ export function createXiaomiBaseStationModel(
   }
 
   // --------------------------------------------------------------------------
+  // 7. INTERNAL 4.0 L DUAL TANKS, CYCLONE BAG & 75°C THERMAL WASH MANIFOLD (X-Ray)
+  // --------------------------------------------------------------------------
+  const stationCoreGroup = new THREE.Group();
+  stationCoreGroup.visible = false;
+  root.add(stationCoreGroup);
+
+  const cleanTankMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0x38bdf8,
+      roughness: 0.16,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.42,
+    })
+  );
+  const recoveryTankMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0x475569,
+      roughness: 0.22,
+      metalness: 0.25,
+      transparent: true,
+      opacity: 0.56,
+    })
+  );
+  const bagChamberMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.7,
+      metalness: 0.05,
+    })
+  );
+  const heaterCoilMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xea580c,
+      emissive: 0xc2410c,
+      emissiveIntensity: 0.5,
+      roughness: 0.35,
+      metalness: 0.6,
+    })
+  );
+
+  // Twin 4.0 L upper water reservoirs
+  const tankGeo = trackGeo(new THREE.BoxGeometry(0.84, 1.18, 0.96));
+  const cleanTank = new THREE.Mesh(tankGeo, cleanTankMat);
+  cleanTank.position.set(-0.49, 2.26, towerCenterZ);
+  stationCoreGroup.add(cleanTank);
+
+  const recoveryTank = new THREE.Mesh(tankGeo, recoveryTankMat);
+  recoveryTank.position.set(0.49, 2.26, towerCenterZ);
+  stationCoreGroup.add(recoveryTank);
+
+  // Mid sealed 2.5 L dust bag chamber + vertical cyclone chute
+  const bagGeo = trackGeo(new THREE.BoxGeometry(1.18, 0.44, 0.72));
+  const bagMesh = new THREE.Mesh(bagGeo, bagChamberMat);
+  bagMesh.position.set(0, 1.16, towerCenterZ);
+  stationCoreGroup.add(bagMesh);
+
+  const chuteGeo = trackGeo(new THREE.CylinderGeometry(0.085, 0.085, 0.84, 20));
+  const chuteMesh = new THREE.Mesh(chuteGeo, pinMat);
+  chuteMesh.position.set(-0.56, 0.72, -0.72);
+  stationCoreGroup.add(chuteMesh);
+
+  // 75 C thermal tray heater line at base dock deck + live animated wash ripples
+  const heaterGeo = trackGeo(new THREE.TorusGeometry(0.32, 0.018, 10, 32));
+  heaterGeo.rotateX(Math.PI / 2);
+  const heaterMesh = new THREE.Mesh(heaterGeo, heaterCoilMat);
+  heaterMesh.position.set(0, 0.085, -0.18);
+  stationCoreGroup.add(heaterMesh);
+
+  // Live animated cyclone extraction flow rings (for Cyclone Empty cycle)
+  const cycloneRingGeo = trackGeo(new THREE.TorusGeometry(0.11, 0.011, 8, 28));
+  cycloneRingGeo.rotateX(Math.PI / 2);
+  const cycloneRings: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; phase: number }[] = [];
+  for (let i = 0; i < 4; i++) {
+    const mat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      })
+    );
+    const mesh = new THREE.Mesh(cycloneRingGeo, mat);
+    mesh.position.set(-0.56, 0.35, -0.72);
+    mesh.visible = false;
+    root.add(mesh);
+    cycloneRings.push({ mesh, mat, phase: i / 4 });
+  }
+
+  // Live animated 75°C thermal wash tray ripples (under cantilevered robot mop zone)
+  const washRingGeo = trackGeo(new THREE.RingGeometry(0.24, 0.27, 48));
+  washRingGeo.rotateX(-Math.PI / 2);
+  const washRings: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; side: number; phase: number }[] = [];
+  for (const side of [-1, 1]) {
+    for (let j = 0; j < 2; j++) {
+      const mat = trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xf97316,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+        })
+      );
+      const mesh = new THREE.Mesh(washRingGeo, mat);
+      mesh.position.set(side * 0.28, 0.048, -0.05);
+      mesh.visible = false;
+      root.add(mesh);
+      washRings.push({ mesh, mat, side, phase: j * 0.5 });
+    }
+  }
+
+  // --------------------------------------------------------------------------
   // CONTROLS & CLEANUP
   // --------------------------------------------------------------------------
+  let lastStationTransparent = false;
+  let currentLidAngle = 0;
+  let currentOpacity = 1;
+
+  const applyShellOpacity = (opacity: number, showCore: boolean) => {
+    const isTransparent = opacity < 0.995;
+    if (isTransparent !== lastStationTransparent) {
+      lastStationTransparent = isTransparent;
+      bodyMat.transparent = isTransparent;
+      bodyMat.depthWrite = !isTransparent;
+      bodyMat.needsUpdate = true;
+
+      lidPlateMat.transparent = isTransparent;
+      lidPlateMat.depthWrite = !isTransparent;
+      lidPlateMat.needsUpdate = true;
+    }
+    bodyMat.opacity = opacity;
+    lidPlateMat.opacity = Math.min(1, opacity + 0.05);
+    stationCoreGroup.visible = showCore || isTransparent;
+  };
+
   const setDockGlow = (intensity: number) => {
     const t = THREE.MathUtils.clamp(intensity, 0, 1);
     ledMat.emissiveIntensity = 0.02 + t * 1.45;
     ledMat.color.setHex(t > 0.05 ? 0xf8fafc : 0x334155);
+    heaterCoilMat.emissiveIntensity = 0.25 + t * 0.95;
+  };
+
+  const setXRay = (intensity: number) => {
+    const x = THREE.MathUtils.clamp(intensity, 0, 1);
+    if (x > 0.01) {
+      applyShellOpacity(1 - x * 0.82, true);
+    } else {
+      applyShellOpacity(1, false);
+    }
+  };
+
+  const _datumLight = new THREE.Color(0x09090b);
+  const _datumEvening = new THREE.Color(0xe5e0d8);
+  let currentEveningBlend = 0;
+
+  const setEvening = (eveningBlend: number) => {
+    const e = THREE.MathUtils.clamp(eveningBlend, 0, 1);
+    currentEveningBlend = e;
+    floorDatumMat.color.lerpColors(_datumLight, _datumEvening, e);
+    floorDatumMat.opacity = THREE.MathUtils.lerp(0.09, 0.0, e);
+    shadowMat.opacity = THREE.MathUtils.lerp(0.65, 0.88, e);
+    trayMat.roughness = THREE.MathUtils.lerp(0.68, 0.44, e);
+  };
+
+  const setCycle = (
+    cycle: DockCycleMode,
+    timeSec: number,
+    globalXRay: number,
+    dockPresence: number
+  ) => {
+    const x = THREE.MathUtils.clamp(globalXRay, 0, 1);
+    const dp = THREE.MathUtils.clamp(dockPresence, 0, 1);
+
+    // Target shell transparency & hinged lid reveal
+    const cycleCutaway = cycle === 'xray' ? 0.82 : cycle === 'empty' ? 0.42 * dp : 0;
+    const effectiveCutaway = Math.max(x * 0.82, cycleCutaway);
+    const targetOpacity = 1 - effectiveCutaway;
+    currentOpacity += (targetOpacity - currentOpacity) * 0.12;
+    applyShellOpacity(currentOpacity, effectiveCutaway > 0.02);
+
+    const targetLidAngle = (cycle === 'xray' || x > 0.5) && dp > 0.2 ? -0.34 : 0;
+    currentLidAngle += (targetLidAngle - currentLidAngle) * 0.1;
+    lidHingeGroup.rotation.x = currentLidAngle;
+
+    // Micro-LED & under-cantilever illumination choreography
+    if (cycle === 'empty' && dp > 0.15) {
+      const pulse = 0.55 + 0.45 * Math.sin(timeSec * 5.2);
+      ledMat.color.setHex(0x38bdf8);
+      ledMat.emissive.setHex(0x38bdf8);
+      ledMat.emissiveIntensity = (1.1 + pulse * 0.9) * dp;
+      bayBarMat.emissive.setHex(0x38bdf8);
+      bayBarMat.emissiveIntensity = (0.95 + pulse * 0.65) * dp;
+    } else if (cycle === 'wash' && dp > 0.15) {
+      const pulse = 0.5 + 0.5 * Math.sin(timeSec * 3.4);
+      ledMat.color.setHex(0xfb923c);
+      ledMat.emissive.setHex(0xf97316);
+      ledMat.emissiveIntensity = (1.0 + pulse * 0.8) * dp;
+      bayBarMat.emissive.setHex(0xf97316);
+      bayBarMat.emissiveIntensity = (1.0 + pulse * 0.7) * dp;
+      heaterCoilMat.emissiveIntensity = 1.4 + pulse * 0.9;
+    } else if ((cycle === 'xray' || x > 0.15) && dp > 0.15) {
+      ledMat.color.setHex(0xf8fafc);
+      ledMat.emissive.setHex(0x38bdf8);
+      ledMat.emissiveIntensity = 1.25 * dp;
+      bayBarMat.emissive.setHex(0x38bdf8);
+      bayBarMat.emissiveIntensity = 0.55 * dp;
+    } else {
+      const idleBreath = 0.5 + 0.5 * Math.sin(timeSec * 2.1);
+      ledMat.color.setHex(dp > 0.05 ? 0xfef3c7 : 0x334155);
+      ledMat.emissive.setHex(currentEveningBlend > 0.35 ? 0xfde68a : 0xe2e8f0);
+      ledMat.emissiveIntensity = 0.02 + dp * (0.9 + idleBreath * 0.65);
+      bayBarMat.emissiveIntensity = dp * (0.28 + idleBreath * 0.2 + currentEveningBlend * 0.24);
+      bayBarMat.emissive.setHex(currentEveningBlend > 0.35 ? 0xfbd38d : 0xe2e8f0);
+      heaterCoilMat.emissiveIntensity = 0.25 + dp * 0.6;
+    }
+
+    // Cyclone upward air rings along internal extraction chute
+    const emptyStrength = cycle === 'empty' ? dp : 0;
+    for (const ring of cycloneRings) {
+      if (emptyStrength > 0.02) {
+        const u = (timeSec * 0.9 + ring.phase) % 1;
+        ring.mesh.visible = true;
+        ring.mesh.position.y = THREE.MathUtils.lerp(0.28, 1.18, u);
+        ring.mesh.scale.setScalar(0.85 + Math.sin(u * Math.PI) * 0.35);
+        ring.mat.opacity = Math.sin(u * Math.PI) * 0.85 * emptyStrength;
+      } else {
+        ring.mesh.visible = false;
+      }
+    }
+
+    // 75°C thermal wash tray ripples under the bay
+    const washStrength = cycle === 'wash' ? dp : 0;
+    for (const wr of washRings) {
+      if (washStrength > 0.02) {
+        const u = (timeSec * 0.72 + wr.phase) % 1;
+        wr.mesh.visible = true;
+        wr.mesh.scale.setScalar(0.45 + u * 1.35);
+        wr.mat.opacity = (1 - u) * 0.78 * washStrength;
+      } else {
+        wr.mesh.visible = false;
+      }
+    }
   };
 
   const setFinish = (nextFinish: VacuumFinish) => {
@@ -660,6 +937,9 @@ export function createXiaomiBaseStationModel(
     root,
     setDockGlow,
     setFinish,
+    setXRay,
+    setEvening,
+    setCycle,
     dispose,
   };
 }

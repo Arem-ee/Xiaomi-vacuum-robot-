@@ -4,7 +4,7 @@ import { ChoreographedHero } from './components/ChoreographedHero';
 export default function App() {
   return (
     <MotionConfig reducedMotion="user">
-      <main id="top" className="min-h-screen bg-[#FAFAFA] text-[#111113]">
+      <main id="top" className="min-h-screen bg-[#09090B] text-white">
         <ChoreographedHero finish="obsidian" />
       </main>
     </MotionConfig>

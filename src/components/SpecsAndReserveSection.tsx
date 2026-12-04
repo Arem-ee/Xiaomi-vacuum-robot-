@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowUp, Check, RotateCcw } from 'lucide-react';
+import { VacuumFinish } from './xiaomiVacuumModel';
 
 interface SpecRow {
   label: string;
@@ -55,15 +56,28 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const EASE_ARCHITECTURAL = [0.16, 1, 0.3, 1] as const;
 
 interface SpecsAndReserveSectionProps {
+  finish?: VacuumFinish;
+  onFinishChange?: (finish: VacuumFinish) => void;
   onReplayIntro?: () => void;
 }
 
 export const SpecsAndReserveSection: React.FC<SpecsAndReserveSectionProps> = ({
+  finish = 'obsidian',
+  onFinishChange,
   onReplayIntro,
 }) => {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [confirmedEmail, setConfirmedEmail] = useState<string | null>(null);
+
+  const finishLabel = finish === 'titanium' ? 'Satin Titanium' : 'Matte Obsidian';
+
+  const manifestItems = [
+    { item: 'Robot Vacuum 6 Max', spec: finishLabel },
+    { item: 'Omni Base Station', spec: 'Cantilevered Dock' },
+    { item: '2× Sealed Dust Bags', spec: '2.5 L Antimicrobial' },
+    { item: '4× Microfiber Pads', spec: 'Rotary Washable' },
+  ];
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -83,81 +97,96 @@ export const SpecsAndReserveSection: React.FC<SpecsAndReserveSectionProps> = ({
 
   return (
     <>
-      {/* SECTION 5: TECHNICAL SPECIFICATIONS */}
+      {/* SECTION 5: ASYMMETRIC TECHNICAL SPECIFICATIONS */}
       <section
         id="specs"
         aria-label="Technical specifications"
-        className="relative z-20 w-full bg-transparent py-20 sm:py-24 lg:py-32 border-t border-[#000000]/[0.08]"
+        className="relative z-20 w-full bg-[#09090B] text-white py-20 sm:py-24 lg:py-32 border-t border-white/[0.08]"
       >
         <div className="mx-auto w-full max-w-[1200px] px-5 sm:px-8 md:px-10">
-          <div className="max-w-2xl mb-12 sm:mb-16">
-            <motion.p
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.65, ease: EASE_ARCHITECTURAL }}
-              className="text-[11px] font-semibold tracking-[0.2em] uppercase text-[#71717A] mb-3.5"
-            >
-              Specifications
-            </motion.p>
-            <motion.h2
-              initial={{ opacity: 0, y: 24 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.78, delay: 0.08, ease: EASE_ARCHITECTURAL }}
-              className="text-[clamp(2.25rem,4.6vw,3.75rem)] font-semibold tracking-[-0.032em] leading-[1.04] text-[#000000] mb-5"
-              style={{ textWrap: 'balance' }}
-            >
-              Precision down to the millimeter.
-            </motion.h2>
-            <motion.p
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.78, delay: 0.16, ease: EASE_ARCHITECTURAL }}
-              className="text-[16px] sm:text-[18px] leading-[1.6] font-normal text-[#52525B]"
-            >
-              Every optical sensor, brushless motor, and dock mechanism calibrated as one quiet
-              architectural instrument.
-            </motion.p>
-          </div>
-
-          <dl className="grid grid-cols-1 md:grid-cols-2 border-t border-[#000000]/[0.12]">
-            {SPECIFICATIONS.map((spec, idx) => (
-              <motion.div
-                key={spec.label}
-                initial={{ opacity: 0, y: 18 }}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 sm:gap-12 lg:gap-16 items-start">
+            {/* Sticky Left Editorial Header */}
+            <div className="lg:col-span-4 lg:sticky lg:top-16">
+              <motion.p
+                initial={{ opacity: 0, y: 16 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.2 }}
-                transition={{
-                  duration: 0.65,
-                  delay: (idx % 2) * 0.06 + Math.floor(idx / 2) * 0.04,
-                  ease: EASE_ARCHITECTURAL,
-                }}
-                className="py-6 sm:py-8 md:odd:pr-10 md:even:pl-10 md:odd:border-r border-b border-[#000000]/[0.1] flex flex-col justify-between gap-2"
+                transition={{ duration: 0.65, ease: EASE_ARCHITECTURAL }}
+                className="text-[12.5px] font-semibold tracking-[-0.01em] text-[#A1A1AA] mb-3.5"
               >
-                <dt className="text-[11px] font-semibold tracking-[0.16em] uppercase text-[#71717A]">
-                  {spec.label}
-                </dt>
-                <dd className="flex flex-col gap-2">
-                  <span className="text-[clamp(1.3rem,2.1vw,1.65rem)] font-semibold tracking-[-0.024em] leading-tight text-[#000000] tabular-nums">
-                    {spec.value}
-                  </span>
-                  <span className="text-[14px] leading-[1.55] font-normal text-[#52525B]">
-                    {spec.detail}
-                  </span>
-                </dd>
-              </motion.div>
-            ))}
-          </dl>
+                <span className="font-mono-tech text-white mr-2">04.</span>
+                Specifications
+              </motion.p>
+              <motion.h2
+                initial={{ opacity: 0, y: 24 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.78, delay: 0.08, ease: EASE_ARCHITECTURAL }}
+                className="text-[clamp(2.1rem,3.8vw,3.15rem)] font-semibold tracking-[-0.032em] leading-[1.05] text-white mb-5"
+                style={{ textWrap: 'balance' }}
+              >
+                Precision down to the millimeter.
+              </motion.h2>
+              <motion.p
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.78, delay: 0.16, ease: EASE_ARCHITECTURAL }}
+                className="text-[15.5px] sm:text-[17px] leading-[1.65] font-normal text-[#D4D4D8]"
+              >
+                Every optical sensor, brushless motor, and dock mechanism calibrated as one quiet
+                architectural instrument.
+              </motion.p>
+            </div>
+
+            {/* Right 2-Column Hairline Spec Matrix */}
+            <div className="lg:col-span-8 w-full">
+              <motion.div
+                initial={{ scaleX: 0 }}
+                whileInView={{ scaleX: 1 }}
+                viewport={{ once: true, amount: 0.25 }}
+                transition={{ duration: 0.8, ease: EASE_ARCHITECTURAL }}
+                style={{ transformOrigin: 'left center' }}
+                className="h-px w-full bg-white/[0.14]"
+              />
+              <dl className="grid grid-cols-1 sm:grid-cols-2 border-b border-white/[0.1]">
+                {SPECIFICATIONS.map((spec, idx) => (
+                  <motion.div
+                    key={spec.label}
+                    initial={{ opacity: 0, y: 18 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.2 }}
+                    transition={{
+                      duration: 0.65,
+                      delay: (idx % 2) * 0.06 + Math.floor(idx / 2) * 0.04,
+                      ease: EASE_ARCHITECTURAL,
+                    }}
+                    className="py-6 sm:py-7 sm:odd:pr-8 sm:even:pl-8 sm:odd:border-r border-b border-white/[0.1] flex flex-col justify-between gap-2"
+                  >
+                    <dt className="text-[12px] font-semibold tracking-[-0.01em] text-[#A1A1AA]">
+                      {spec.label}
+                    </dt>
+                    <dd className="flex flex-col gap-1.5">
+                      <span className="font-mono-tech text-[clamp(1.2rem,1.9vw,1.5rem)] font-semibold tracking-[-0.024em] leading-tight text-white">
+                        {spec.value}
+                      </span>
+                      <span className="text-[14px] leading-[1.58] font-normal text-[#D4D4D8]">
+                        {spec.detail}
+                      </span>
+                    </dd>
+                  </motion.div>
+                ))}
+              </dl>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* SECTION 6: RESERVATION RELEASE */}
+      {/* SECTION 6: RESERVATION RELEASE WITH LIVE SYNCED FINISH */}
       <section
         id="reserve"
         aria-label="Reserve Xiaomi Robot Vacuum 6 Max"
-        className="relative z-20 w-full bg-transparent pb-20 sm:pb-24 lg:pb-32"
+        className="relative z-20 w-full bg-[#09090B] text-white pb-20 sm:pb-24 lg:pb-32"
       >
         <div className="mx-auto w-full max-w-[1200px] px-5 sm:px-8 md:px-10">
           <motion.div
@@ -165,41 +194,101 @@ export const SpecsAndReserveSection: React.FC<SpecsAndReserveSectionProps> = ({
             whileInView={{ opacity: 1, y: 0, scale: 1 }}
             viewport={{ once: true, amount: 0.2 }}
             transition={{ duration: 0.85, ease: EASE_ARCHITECTURAL }}
-            className="rounded-2xl bg-white border border-[#000000]/[0.12] shadow-soft p-7 sm:p-12 lg:p-16"
+            className="rounded-2xl bg-[#121318] border border-white/[0.12] shadow-soft p-7 sm:p-12 lg:p-16"
           >
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-end">
               <div className="lg:col-span-7">
-                <p className="text-[11px] font-semibold tracking-[0.2em] uppercase text-[#71717A] mb-3.5">
+                <p className="text-[12.5px] font-semibold tracking-[-0.01em] text-[#A1A1AA] mb-3.5">
+                  <span className="font-mono-tech text-white mr-2">05.</span>
                   First Production Release
                 </p>
                 <h2
-                  className="text-[clamp(2rem,4vw,3.15rem)] font-semibold tracking-[-0.03em] leading-[1.05] text-[#000000] mb-4"
+                  className="text-[clamp(2rem,4vw,3.15rem)] font-semibold tracking-[-0.03em] leading-[1.05] text-white mb-6"
                   style={{ textWrap: 'balance' }}
                 >
                   Xiaomi Robot Vacuum 6 Max
                 </h2>
-                <p className="text-[15px] sm:text-[16.5px] leading-[1.65] font-normal text-[#52525B] max-w-xl">
-                  Delivered complete with the Matte Obsidian robot unit, cantilevered Omni Base
-                  Station, two sealed dust bags, and four washable rotary microfiber pads.
-                </p>
+
+                {/* Included Hardware Manifest */}
+                <div className="border-t border-white/[0.1]">
+                  <div className="py-2.5 text-[11.5px] font-medium text-[#A1A1AA]">
+                    Included in box
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 border-t border-white/[0.08]">
+                    {manifestItems.map((entry) => (
+                      <div
+                        key={entry.item}
+                        className="py-3 sm:odd:pr-6 sm:even:pl-6 sm:odd:border-r border-b border-white/[0.08] flex items-baseline justify-between gap-3"
+                      >
+                        <span className="text-[13.5px] font-semibold text-white">
+                          {entry.item}
+                        </span>
+                        <span className="font-mono-tech text-[11.5px] font-medium text-[#A1A1AA] whitespace-nowrap">
+                          {entry.spec}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               <div className="lg:col-span-5">
-                <div className="flex items-baseline justify-between gap-4 pb-5 mb-6 border-b border-[#000000]/[0.1]">
+                {/* Live-Synced Hardware Finish Selector */}
+                {onFinishChange && (
+                  <div className="mb-5 pb-5 border-b border-white/[0.1]">
+                    <span className="block text-[12px] font-medium text-[#A1A1AA] mb-2">
+                      Select Hardware Finish
+                    </span>
+                    <div
+                      role="group"
+                      aria-label="Select finish for reservation"
+                      className="grid grid-cols-2 gap-2"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onFinishChange('obsidian')}
+                        aria-pressed={finish === 'obsidian'}
+                        className={`h-10 px-3 rounded-lg border inline-flex items-center justify-center gap-2 text-[12.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                          finish === 'obsidian'
+                            ? 'border-white bg-white text-[#09090B]'
+                            : 'border-white/[0.14] bg-[#181A22] text-[#D4D4D8] hover:text-white hover:border-white/30'
+                        }`}
+                      >
+                        <span className="w-3 h-3 rounded-full bg-[#222328] border border-white/30 shrink-0" />
+                        <span>Matte Obsidian</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onFinishChange('titanium')}
+                        aria-pressed={finish === 'titanium'}
+                        className={`h-10 px-3 rounded-lg border inline-flex items-center justify-center gap-2 text-[12.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                          finish === 'titanium'
+                            ? 'border-white bg-white text-[#09090B]'
+                            : 'border-white/[0.14] bg-[#181A22] text-[#D4D4D8] hover:text-white hover:border-white/30'
+                        }`}
+                      >
+                        <span className="w-3 h-3 rounded-full bg-[#C8CAD2] border border-black/25 shrink-0" />
+                        <span>Satin Titanium</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-baseline justify-between gap-4 pb-5 mb-6 border-b border-white/[0.1]">
                   <div>
-                    <span className="block text-[11px] font-semibold tracking-[0.16em] uppercase text-[#71717A] mb-1">
+                    <span className="block text-[12px] font-medium text-[#A1A1AA] mb-1">
                       Release Price
                     </span>
-                    <span className="text-[clamp(2.1rem,3.4vw,2.85rem)] font-semibold tracking-[-0.035em] leading-none text-[#000000] tabular-nums">
+                    <span className="font-mono-tech text-[clamp(2.1rem,3.4vw,2.85rem)] font-semibold tracking-[-0.035em] leading-none text-white">
                       $1,099
                     </span>
                   </div>
                   <div className="text-right">
-                    <span className="block text-[11px] font-semibold tracking-[0.16em] uppercase text-[#71717A] mb-1">
-                      Finish & Dispatch
+                    <span className="block text-[12px] font-medium text-[#A1A1AA] mb-1">
+                      Configuration & Dispatch
                     </span>
-                    <span className="text-[13.5px] font-medium text-[#18181B] whitespace-nowrap">
-                      Matte Obsidian · Q2 2026
+                    <span className="font-mono-tech text-[13px] font-medium text-white whitespace-nowrap">
+                      {finishLabel} · Q2 2026
                     </span>
                   </div>
                 </div>
@@ -211,13 +300,14 @@ export const SpecsAndReserveSection: React.FC<SpecsAndReserveSectionProps> = ({
                     transition={{ duration: 0.45, ease: EASE_ARCHITECTURAL }}
                     className="flex flex-col gap-3"
                   >
-                    <div className="flex items-start gap-2.5 text-[#000000]">
-                      <span className="mt-0.5 w-5 h-5 rounded-full bg-[#000000] text-white inline-flex items-center justify-center shrink-0">
+                    <div className="flex items-start gap-2.5 text-white">
+                      <span className="mt-0.5 w-5 h-5 rounded-full bg-white text-[#09090B] inline-flex items-center justify-center shrink-0">
                         <Check className="w-3 h-3" strokeWidth={2.5} />
                       </span>
-                      <p className="text-[14.5px] font-normal leading-relaxed text-[#18181B]">
-                        Priority reservation recorded for{' '}
-                        <span className="font-semibold text-[#000000]">{confirmedEmail}</span>.
+                      <p className="text-[14.5px] font-normal leading-relaxed text-[#D4D4D8]">
+                        Priority <span className="font-semibold text-white">{finishLabel}</span>{' '}
+                        reservation recorded for{' '}
+                        <span className="font-semibold text-white">{confirmedEmail}</span>.
                         Dispatch timing will arrive ahead of launch.
                       </p>
                     </div>
@@ -227,7 +317,7 @@ export const SpecsAndReserveSection: React.FC<SpecsAndReserveSectionProps> = ({
                         setConfirmedEmail(null);
                         setEmail('');
                       }}
-                      className="self-start text-[12.5px] font-semibold text-[#52525B] hover:text-[#000000] underline underline-offset-4 cursor-pointer whitespace-nowrap shrink-0"
+                      className="self-start text-[12.5px] font-semibold text-[#A1A1AA] hover:text-white underline underline-offset-4 cursor-pointer whitespace-nowrap shrink-0"
                     >
                       Use a different email
                     </button>
@@ -249,17 +339,17 @@ export const SpecsAndReserveSection: React.FC<SpecsAndReserveSectionProps> = ({
                         placeholder="Enter your email address"
                         autoComplete="email"
                         aria-invalid={error ? 'true' : 'false'}
-                        className="flex-1 min-w-0 h-12 px-4 rounded-lg border border-[#000000]/20 bg-[#FAFAFA] text-[14px] font-normal text-[#000000] placeholder:text-[#71717A] focus:outline-none focus:border-[#000000] focus:bg-white transition-colors"
+                        className="flex-1 min-w-0 h-12 px-4 rounded-lg border border-white/[0.18] bg-[#181A22] text-[14px] font-normal text-white placeholder:text-[#71717A] focus:outline-none focus:border-white focus:bg-[#1E2029] transition-colors"
                       />
                       <button
                         type="submit"
-                        className="h-12 px-6 rounded-lg bg-[#000000] text-white text-[13.5px] font-semibold tracking-[-0.01em] hover:bg-[#18181B] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        className="h-12 px-6 rounded-lg bg-white text-[#09090B] text-[13.5px] font-semibold tracking-[-0.01em] hover:bg-[#E4E4E7] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                       >
                         Reserve 6 Max
                       </button>
                     </div>
                     {error && (
-                      <p role="alert" className="text-[12.5px] font-medium text-[#B91C1C]">
+                      <p role="alert" className="text-[12.5px] font-medium text-[#FCA5A5]">
                         {error}
                       </p>
                     )}
@@ -272,7 +362,7 @@ export const SpecsAndReserveSection: React.FC<SpecsAndReserveSectionProps> = ({
       </section>
 
       {/* MONOLITHIC ARCHITECTURAL FOOTER */}
-      <footer className="relative z-20 w-full bg-[#09090B] text-white overflow-hidden">
+      <footer className="relative z-20 w-full bg-[#09090B] border-t border-white/[0.08] text-white overflow-hidden">
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -286,7 +376,7 @@ export const SpecsAndReserveSection: React.FC<SpecsAndReserveSectionProps> = ({
               <a
                 href="#top"
                 onClick={scrollToTop}
-                className="inline-block text-[22px] font-bold tracking-tight text-white mb-4"
+                className="font-display inline-block text-[22px] font-bold tracking-[-0.025em] text-white mb-4"
               >
                 Xiaomi
               </a>
@@ -299,7 +389,7 @@ export const SpecsAndReserveSection: React.FC<SpecsAndReserveSectionProps> = ({
             {/* Structured Multi-Column Navigation */}
             <div className="md:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-8">
               <div>
-                <h3 className="text-[11px] font-semibold tracking-[0.18em] uppercase text-white/45 mb-4">
+                <h3 className="text-[12px] font-semibold tracking-[-0.01em] text-white/45 mb-4">
                   Experience
                 </h3>
                 <ul className="space-y-3 text-[13.5px] font-medium text-white/80">
@@ -326,7 +416,7 @@ export const SpecsAndReserveSection: React.FC<SpecsAndReserveSectionProps> = ({
               </div>
 
               <div>
-                <h3 className="text-[11px] font-semibold tracking-[0.18em] uppercase text-white/45 mb-4">
+                <h3 className="text-[12px] font-semibold tracking-[-0.01em] text-white/45 mb-4">
                   Hardware
                 </h3>
                 <ul className="space-y-3 text-[13.5px] font-medium text-white/80">
@@ -352,12 +442,12 @@ export const SpecsAndReserveSection: React.FC<SpecsAndReserveSectionProps> = ({
               </div>
 
               <div>
-                <h3 className="text-[11px] font-semibold tracking-[0.18em] uppercase text-white/45 mb-4">
+                <h3 className="text-[12px] font-semibold tracking-[-0.01em] text-white/45 mb-4">
                   Release
                 </h3>
                 <ul className="space-y-3 text-[13.5px] font-normal text-white/65">
-                  <li>Matte Obsidian Finish</li>
-                  <li>Batch Dispatch Q2 2026</li>
+                  <li>{finishLabel} Finish</li>
+                  <li className="font-mono-tech text-[12.5px]">Dispatch Q2 2026</li>
                   <li>2-Year Hardware Warranty</li>
                 </ul>
               </div>

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useScroll, useTransform } from 'motion/react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import underSofaImg from '../assets/images/scenario_under_sofa_1796309315346.jpg';
 import edgeSweepImg from '../assets/images/scenario_edge_sweep_1796309315172.jpg';
 import surfaceTransitionImg from '../assets/images/scenario_surface_transition_1796309316089.jpg';
@@ -13,7 +14,6 @@ interface ScenarioItem {
   id: string;
   category: string;
   title: string;
-  description: string;
   metric: string;
   objectPosition: string;
   imageSrc: string;
@@ -24,9 +24,7 @@ const SCENARIOS: readonly ScenarioItem[] = [
   {
     id: 'under-sofa',
     category: 'Low-Clearance Reach',
-    title: 'Clears tight under-furniture gaps.',
-    description:
-      'Glides beneath low sofas and architectural frames without snagging its solid-state turret.',
+    title: 'Clears low furniture.',
     metric: '88 mm height',
     objectPosition: '50% 66%',
     imageSrc: underSofaImg,
@@ -36,9 +34,7 @@ const SCENARIOS: readonly ScenarioItem[] = [
   {
     id: 'edge-sweep',
     category: 'Edge & Corner Sweep',
-    title: 'Tracks crisp along wall perimeters.',
-    description:
-      'Precision wall-following optics pull fine dust flush out of 90-degree corners on the first pass.',
+    title: 'Tracks tight baseboards.',
     metric: '0 mm edge gap',
     objectPosition: '50% 54%',
     imageSrc: edgeSweepImg,
@@ -48,9 +44,7 @@ const SCENARIOS: readonly ScenarioItem[] = [
   {
     id: 'surface-transition',
     category: 'Multi-Surface Lift',
-    title: 'Hardwood mop to dry rug in one stride.',
-    description:
-      'Ultrasonic carpet detection lifts twin mop pads clear while boosting suction over natural wool.',
+    title: 'Hardwood to wool, dry.',
     metric: '12 mm auto-lift',
     objectPosition: '50% 60%',
     imageSrc: surfaceTransitionImg,
@@ -60,9 +54,7 @@ const SCENARIOS: readonly ScenarioItem[] = [
   {
     id: 'obstacle-avoidance',
     category: 'ToF Obstacle Bypass',
-    title: 'Steers smoothly around stray items.',
-    description:
-      'Front 3D Time-of-Flight depth optics map footwear and coiled cables cleanly without nudging.',
+    title: 'Steers around stray items.',
     metric: '3D ToF optics',
     objectPosition: '50% 72%',
     imageSrc: obstacleAvoidanceImg,
@@ -72,9 +64,7 @@ const SCENARIOS: readonly ScenarioItem[] = [
   {
     id: 'kitchen-mopping',
     category: 'Rotary Wet Mopping',
-    title: 'Downforce mopping along stone tile.',
-    description:
-      'Counter-rotating microfiber pads polish kitchen traffic zones with controlled even moisture.',
+    title: 'Polishes kitchen stone.',
     metric: '180 rpm mop',
     objectPosition: '50% 82%',
     imageSrc: kitchenMoppingImg,
@@ -84,9 +74,7 @@ const SCENARIOS: readonly ScenarioItem[] = [
   {
     id: 'cliff-detection',
     category: 'Optical Cliff Guard',
-    title: 'Millimeter turns at open stair drops.',
-    description:
-      'Downward infrared edge arrays lock braking traction right before floating staircase landings.',
+    title: 'Locks at stair edges.',
     metric: 'Instant cliff lock',
     objectPosition: '50% 42%',
     imageSrc: cliffDetectionImg,
@@ -96,10 +84,8 @@ const SCENARIOS: readonly ScenarioItem[] = [
   {
     id: 'evening-patrol',
     category: 'Quiet Evening Patrol',
-    title: 'Whisper acoustic output after dusk.',
-    description:
-      'Acoustic-damped brushless airflow finishes evening passes calmly across bedrooms and drapes.',
-    metric: '42 dB whisper',
+    title: 'Whisper quiet after dusk.',
+    metric: '42 dB floor',
     objectPosition: '50% 76%',
     imageSrc: eveningPatrolImg,
     imageAlt:
@@ -108,10 +94,8 @@ const SCENARIOS: readonly ScenarioItem[] = [
   {
     id: 'omni-docking',
     category: 'Autonomous Return',
-    title: 'Returns, seals dust, and refreshes.',
-    description:
-      'Climbs the sculpted ramp and reverses onto rear contacts inside the cantilevered station.',
-    metric: 'Hands-free dock',
+    title: 'Docks and seals hands-free.',
+    metric: 'Auto empty & wash',
     objectPosition: '50% 56%',
     imageSrc: omniDockingImg,
     imageAlt:
@@ -172,6 +156,33 @@ export const ScenarioStackSection: React.FC = () => {
   }, []);
 
   const total = SCENARIOS.length;
+
+  const jumpToIndex = useCallback(
+    (targetIdx: number) => {
+      const clamped = ((targetIdx % total) + total) % total;
+      const prev = activeIndexRef.current;
+      if (clamped === prev) return;
+      setInteractionTick((n) => n + 1);
+      const dir: 'next' | 'prev' = clamped > prev ? 'next' : 'prev';
+      activeIndexRef.current = clamped;
+
+      if (!prefersReducedMotion) {
+        const seq = ++seqRef.current;
+        setLeavingCards((list) => [
+          ...list.filter((item) => item.idx !== prev),
+          { idx: prev, dir, seq },
+        ]);
+        const tid = window.setTimeout(() => {
+          setLeavingCards((list) => list.filter((item) => item.seq !== seq));
+          leaveTimeoutsRef.current = leaveTimeoutsRef.current.filter((id) => id !== tid);
+        }, LEAVE_DURATION_MS);
+        leaveTimeoutsRef.current.push(tid);
+      }
+
+      setActiveIndex(clamped);
+    },
+    [prefersReducedMotion, total]
+  );
 
   const triggerStep = useCallback(
     (dir: 'next' | 'prev', isManual = false) => {
@@ -340,60 +351,101 @@ export const ScenarioStackSection: React.FC = () => {
 
             {/* Subtle Top-Left Section Kicker */}
             <div
-              className={`pointer-events-none absolute inset-x-0 top-0 pt-6 px-6 pb-16 sm:pt-9 sm:px-10 lg:pt-12 lg:px-14 bg-gradient-to-b from-black/48 to-transparent transition-opacity duration-300 ${
+              className={`pointer-events-none absolute inset-x-0 top-0 pt-6 px-6 pb-16 sm:pt-9 sm:px-10 lg:pt-12 lg:px-14 bg-gradient-to-b from-black/52 to-transparent transition-opacity duration-300 ${
                 isFront || isLeaving ? 'opacity-100' : 'opacity-0'
               }`}
             >
-              <p className="text-[11px] sm:text-[12px] font-semibold tracking-[0.2em] uppercase text-white/90">
+              <p className="text-[12.5px] font-semibold tracking-[-0.01em] text-white/90">
+                <span className="font-mono-tech text-white mr-2">02.</span>
                 In Residence
               </p>
             </div>
 
-            {/* Bottom-Left Overlaid Architectural Description */}
+            {/* Bottom-Left Minimal Metric & Single-Line Photo Caption */}
             <div
-              className={`pointer-events-none absolute inset-x-0 bottom-0 pt-28 sm:pt-36 lg:pt-44 px-6 pb-8 sm:px-10 sm:pb-11 lg:px-14 lg:pb-14 bg-gradient-to-t from-black/84 via-black/46 to-transparent transition-opacity duration-300 ${
+              className={`pointer-events-none absolute inset-x-0 bottom-0 pt-20 sm:pt-24 px-6 pb-11 sm:px-10 sm:pb-12 lg:px-14 lg:pb-14 bg-gradient-to-t from-black/72 via-black/26 to-transparent transition-opacity duration-300 ${
                 isFront || isLeaving ? 'opacity-100' : 'opacity-0'
               }`}
             >
-              <div className="max-w-2xl">
-                <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1 mb-2 sm:mb-2.5">
-                  <span className="text-[11px] sm:text-[12px] font-semibold tracking-[0.16em] uppercase text-white/85">
-                    {scenario.category}
-                  </span>
-                  <span className="text-[11px] sm:text-[12px] font-semibold text-white/90 tabular-nums whitespace-nowrap">
-                    {scenario.metric}
-                  </span>
+              <div className="max-w-xl">
+                <div className="font-mono-tech text-[11.5px] sm:text-[12px] font-medium text-white/80 mb-1.5">
+                  {scenario.metric}
                 </div>
 
                 <h3
-                  className="text-[clamp(1.7rem,3.8vw,3.25rem)] font-semibold tracking-[-0.028em] leading-[1.06] text-white mb-2 sm:mb-3"
+                  className="text-[clamp(1.65rem,3.4vw,2.75rem)] font-semibold tracking-[-0.028em] leading-[1.08] text-white"
                   style={{ textWrap: 'balance' }}
                 >
                   {scenario.title}
                 </h3>
-
-                <p className="text-[14px] sm:text-[16px] lg:text-[17px] leading-[1.52] font-medium text-white/88 max-w-xl">
-                  {scenario.description}
-                </p>
               </div>
             </div>
           </div>
         );
       })}
 
-      {/* Full-Height Left/Right Click Zones for Quick Navigation */}
+      {/* Minimal Top-Right Monospace Scene Counter */}
+      <div
+        aria-live="polite"
+        className="pointer-events-none absolute top-6 right-6 sm:top-9 sm:right-10 lg:top-12 lg:right-14 z-[64] font-mono-tech text-[12px] font-medium text-white/90"
+      >
+        {String(activeIndex + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
+      </div>
+
+      {/* Full-Height Left/Right Click Zones with Subtle Hover Directional Cues */}
       <button
         type="button"
         onClick={() => handleZoneClick('prev')}
         aria-label="Previous scenario"
-        className="absolute inset-y-0 left-0 w-1/2 z-[60] bg-transparent border-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60"
-      />
+        className="group/zone absolute inset-y-0 left-0 w-1/2 z-[60] bg-transparent border-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60"
+      >
+        <span className="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-full bg-black/35 border border-white/20 text-white opacity-0 group-hover/zone:opacity-100 transition-opacity duration-200 absolute left-6 lg:left-10 top-1/2 -translate-y-1/2">
+          <ChevronLeft className="w-4 h-4" strokeWidth={2} />
+        </span>
+      </button>
       <button
         type="button"
         onClick={() => handleZoneClick('next')}
         aria-label="Next scenario"
-        className="absolute inset-y-0 right-0 w-1/2 z-[60] bg-transparent border-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60"
-      />
+        className="group/zone absolute inset-y-0 right-0 w-1/2 z-[60] bg-transparent border-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/60"
+      >
+        <span className="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-full bg-black/35 border border-white/20 text-white opacity-0 group-hover/zone:opacity-100 transition-opacity duration-200 absolute right-6 lg:right-10 top-1/2 -translate-y-1/2">
+          <ChevronRight className="w-4 h-4" strokeWidth={2} />
+        </span>
+      </button>
+
+      {/* Clickable Hairline Segmented Progress Bar */}
+      <div
+        role="tablist"
+        aria-label="Select scenario scene"
+        className="absolute inset-x-6 sm:inset-x-10 lg:inset-x-14 bottom-4 sm:bottom-5 z-[65] grid grid-cols-8 gap-1.5 sm:gap-2"
+      >
+        {SCENARIOS.map((scenario, idx) => {
+          const isCurrent = idx === activeIndex;
+          return (
+            <button
+              key={scenario.id}
+              type="button"
+              role="tab"
+              aria-selected={isCurrent}
+              aria-label={`Scene ${idx + 1}: ${scenario.category}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                jumpToIndex(idx);
+              }}
+              className="group/seg py-2 cursor-pointer focus:outline-none"
+            >
+              <span
+                className={`block w-full h-[2px] rounded-full transition-colors duration-200 ${
+                  isCurrent
+                    ? 'bg-white'
+                    : 'bg-white/30 group-hover/seg:bg-white/65'
+                }`}
+              />
+            </button>
+          );
+        })}
+      </div>
       </motion.div>
     </section>
   );

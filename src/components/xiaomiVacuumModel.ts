@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { VacuumComponentId } from './vacuumComponentsData';
 
 export type VacuumFinish = 'obsidian' | 'titanium';
 
@@ -6,7 +7,17 @@ export interface XiaomiVacuumRig {
   root: THREE.Group;
   sideBrushGroup: THREE.Group;
   lidarSpinner: THREE.Group;
+  impellerSpinner: THREE.Group;
+  selectableMeshes: THREE.Object3D[];
   setFinish: (finish: VacuumFinish) => void;
+  setExplode: (progress: number) => void;
+  setXRay: (intensity: number) => void;
+  setMopLift: (lift01: number) => void;
+  setHighlightedComponent: (
+    selectedId: VacuumComponentId | null,
+    hoveredId: VacuumComponentId | null
+  ) => void;
+  getComponentAnchor: (id: VacuumComponentId, out: THREE.Vector3) => boolean;
   dispose: () => void;
 }
 
@@ -420,6 +431,40 @@ export function createXiaomiVacuumModel(
     return m;
   };
 
+  const selectableMeshes: THREE.Object3D[] = [];
+  const componentMaterials = new Map<VacuumComponentId, Set<THREE.MeshStandardMaterial>>();
+  const componentAnchors = new Map<VacuumComponentId, THREE.Object3D>();
+
+  const registerMesh = (
+    id: VacuumComponentId,
+    mesh: THREE.Mesh
+  ) => {
+    mesh.userData.componentId = id;
+    selectableMeshes.push(mesh);
+    const mat = mesh.material;
+    if (mat instanceof THREE.MeshStandardMaterial) {
+      let set = componentMaterials.get(id);
+      if (!set) {
+        set = new Set();
+        componentMaterials.set(id, set);
+      }
+      set.add(mat);
+    }
+  };
+
+  const registerAnchor = (
+    id: VacuumComponentId,
+    parent: THREE.Object3D,
+    x: number,
+    y: number,
+    z: number
+  ) => {
+    const anchor = new THREE.Object3D();
+    anchor.position.set(x, y, z);
+    parent.add(anchor);
+    componentAnchors.set(id, anchor);
+  };
+
   // --------------------------------------------------------------------------
   // 1. FLOOR CONTACT AMBIENT OCCLUSION SHADOW (y = 0.003)
   // --------------------------------------------------------------------------
@@ -463,10 +508,11 @@ export function createXiaomiVacuumModel(
   wallMesh.castShadow = true;
   wallMesh.receiveShadow = true;
   root.add(wallMesh);
+  registerMesh('chassis-base', wallMesh);
+  registerAnchor('chassis-base', wallMesh, -0.82, 0.24, 0.55);
 
   // --------------------------------------------------------------------------
   // 3. FLOATING FRONT SHOCK BUMPER SHELL (84 deg .. 276 deg, stepped out r = 1.01)
-  //    Creates the genuine physical 3D step & shadow seam next to the louvers
   // --------------------------------------------------------------------------
   const bumperPts = [
     new THREE.Vector2(0.972, 0.054),
@@ -499,6 +545,8 @@ export function createXiaomiVacuumModel(
   bumperMesh.castShadow = true;
   bumperMesh.receiveShadow = true;
   root.add(bumperMesh);
+  registerMesh('bumper-shell', bumperMesh);
+  registerAnchor('bumper-shell', bumperMesh, -0.78, 0.28, -0.64);
 
   // Rear half shoulder collar (276 deg .. 444 deg, flush at r = 0.992)
   const rearRimPts = [
@@ -521,6 +569,7 @@ export function createXiaomiVacuumModel(
   rearRimMesh.castShadow = true;
   rearRimMesh.receiveShadow = true;
   root.add(rearRimMesh);
+  registerMesh('bumper-shell', rearRimMesh);
 
   // Precision dark shadow channel between outer collar & inner domed lid
   const gapChannelGeo = trackGeo(new THREE.RingGeometry(0.892, 0.924, 96));
@@ -533,8 +582,9 @@ export function createXiaomiVacuumModel(
   // --------------------------------------------------------------------------
   // 4. PHYSICAL 3D COOLING LOUVER FINS (+X/+Z around 64 deg)
   // --------------------------------------------------------------------------
+  const louverAngleRad = (64 * Math.PI) / 180;
   const louverGroup = new THREE.Group();
-  louverGroup.rotation.y = (64 * Math.PI) / 180;
+  louverGroup.rotation.y = louverAngleRad;
   root.add(louverGroup);
 
   const slatGeo = trackGeo(new THREE.BoxGeometry(0.215, 0.008, 0.016));
@@ -550,7 +600,9 @@ export function createXiaomiVacuumModel(
     slat.position.set(0, 0.095 + row * 0.022, 0.983);
     slat.castShadow = true;
     louverGroup.add(slat);
+    registerMesh('cooling-louvers', slat);
   }
+  registerAnchor('cooling-louvers', louverGroup, 0, 0.24, 0.99);
 
   // --------------------------------------------------------------------------
   // 5. PHYSICAL 3D REAR CHARGING CONTACTS & GLOSSY DOCK WINDOW (0 deg, +Z)
@@ -558,7 +610,6 @@ export function createXiaomiVacuumModel(
   const dockGroup = new THREE.Group();
   root.add(dockGroup);
 
-  // Two brushed warm-titanium 3D beveled charging contact plates
   const plateGeo = trackGeo(new THREE.BoxGeometry(0.112, 0.056, 0.014));
   const plateMat = trackMat(
     new THREE.MeshPhysicalMaterial({
@@ -573,11 +624,11 @@ export function createXiaomiVacuumModel(
     plate.position.set(px, 0.305, 0.962);
     plate.rotation.y = px > 0 ? 0.22 : -0.22;
     dockGroup.add(plate);
+    registerMesh('dock-contacts', plate);
   }
 
-  // Central dark glossy dock IR window + lower latch ledge
   const irGlassGeo = trackGeo(new THREE.BoxGeometry(0.16, 0.088, 0.014));
-  const glassMat = trackMat(
+  const dockGlassMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0x050608,
       roughness: 0.06,
@@ -586,46 +637,58 @@ export function createXiaomiVacuumModel(
       clearcoatRoughness: 0.04,
     })
   );
-  const irGlass = new THREE.Mesh(irGlassGeo, glassMat);
+  const irGlass = new THREE.Mesh(irGlassGeo, dockGlassMat);
   irGlass.position.set(0, 0.315, 0.989);
   dockGroup.add(irGlass);
+  registerMesh('dock-contacts', irGlass);
 
   const chuteBezelGeo = trackGeo(new THREE.BoxGeometry(0.155, 0.014, 0.024));
-  const chuteBezelMat = trackMat(
+  const dockBezelMat = trackMat(
     new THREE.MeshStandardMaterial({ color: 0x16171b, roughness: 0.5, metalness: 0.3 })
   );
-  const chuteBezel = new THREE.Mesh(chuteBezelGeo, chuteBezelMat);
+  const chuteBezel = new THREE.Mesh(chuteBezelGeo, dockBezelMat);
   chuteBezel.position.set(0, 0.258, 0.986);
   dockGroup.add(chuteBezel);
+  registerMesh('dock-contacts', chuteBezel);
+  registerAnchor('dock-contacts', dockGroup, 0, 0.31, 0.99);
 
   // --------------------------------------------------------------------------
   // 6. PHYSICAL 3D SIDE WALL-SENSOR GLASS WINDOW (+106 deg) & FRONT ToF OPTICS (180 deg)
   // --------------------------------------------------------------------------
+  const sideSensorAngleRad = (106 * Math.PI) / 180;
   const sideSensorGroup = new THREE.Group();
-  sideSensorGroup.rotation.y = (106 * Math.PI) / 180;
+  sideSensorGroup.rotation.y = sideSensorAngleRad;
   root.add(sideSensorGroup);
 
+  const sideBezelMat = trackMat(dockBezelMat.clone());
+  const sideGlassMat = trackMat(dockGlassMat.clone());
+
   const sidePocketGeo = trackGeo(new THREE.BoxGeometry(0.13, 0.21, 0.022));
-  const sidePocket = new THREE.Mesh(sidePocketGeo, chuteBezelMat);
+  const sidePocket = new THREE.Mesh(sidePocketGeo, sideBezelMat);
   sidePocket.position.set(0, 0.24, 1.004);
   sideSensorGroup.add(sidePocket);
+  registerMesh('side-wall-sensor', sidePocket);
 
   const sideLensGeo = trackGeo(new THREE.BoxGeometry(0.095, 0.17, 0.012));
-  const sideLens = new THREE.Mesh(sideLensGeo, glassMat);
+  const sideLens = new THREE.Mesh(sideLensGeo, sideGlassMat);
   sideLens.position.set(0, 0.24, 1.011);
   sideSensorGroup.add(sideLens);
+  registerMesh('side-wall-sensor', sideLens);
+  registerAnchor('side-wall-sensor', sideSensorGroup, 0, 0.24, 1.02);
 
   // Front 3D ToF visor curved glossy centerpiece & vertical LED strips (180 deg)
   const frontOpticsGroup = new THREE.Group();
   frontOpticsGroup.rotation.y = Math.PI;
   root.add(frontOpticsGroup);
 
+  const frontVisorMat = trackMat(dockGlassMat.clone());
   const frontVisorGeo = trackGeo(
     new THREE.CylinderGeometry(1.014, 1.014, 0.2, 24, 1, true, -0.21, 0.42)
   );
-  const frontVisor = new THREE.Mesh(frontVisorGeo, glassMat);
+  const frontVisor = new THREE.Mesh(frontVisorGeo, frontVisorMat);
   frontVisor.position.set(0, 0.245, 0);
   frontOpticsGroup.add(frontVisor);
+  registerMesh('front-tof', frontVisor);
 
   const ledBarGeo = trackGeo(new THREE.BoxGeometry(0.044, 0.145, 0.014));
   const ledBarMat = trackMat(
@@ -641,7 +704,9 @@ export function createXiaomiVacuumModel(
     led.position.set(lx, 0.245, 0.964);
     led.rotation.y = lx > 0 ? 0.3 : -0.3;
     frontOpticsGroup.add(led);
+    registerMesh('front-tof', led);
   }
+  registerAnchor('front-tof', frontOpticsGroup, 0, 0.245, 1.02);
 
   // --------------------------------------------------------------------------
   // 7. SCULPTED DOMED TOP LID (LatheGeometry with planar UVs, y = 0.444..0.484)
@@ -670,6 +735,8 @@ export function createXiaomiVacuumModel(
   lidMesh.castShadow = true;
   lidMesh.receiveShadow = true;
   root.add(lidMesh);
+  registerMesh('top-lid', lidMesh);
+  registerAnchor('top-lid', lidMesh, -0.62, 0.47, 0.32);
 
   // --------------------------------------------------------------------------
   // 8. ELONGATED OVAL CONTROL & ACOUSTIC ISLAND (ExtrudeGeometry + Bump)
@@ -717,6 +784,8 @@ export function createXiaomiVacuumModel(
   islandMesh.rotation.x = 0.022;
   islandMesh.receiveShadow = true;
   root.add(islandMesh);
+  registerMesh('control-island', islandMesh);
+  registerAnchor('control-island', islandMesh, 0, 0.02, -0.18);
 
   // --------------------------------------------------------------------------
   // 9. RAISED 3D LDS LiDAR TURRET ASSEMBLY (at z = -0.11)
@@ -725,7 +794,6 @@ export function createXiaomiVacuumModel(
   turretGroup.position.set(0, 0.484, -0.11);
   root.add(turretGroup);
 
-  // Subtle recessed cool-titanium well collar
   const collarGeo = trackGeo(new THREE.TorusGeometry(0.196, 0.0065, 12, 64));
   collarGeo.rotateX(Math.PI / 2);
   const collarMat = trackMat(
@@ -738,16 +806,17 @@ export function createXiaomiVacuumModel(
   const collarMesh = new THREE.Mesh(collarGeo, collarMat);
   collarMesh.position.y = 0.005;
   turretGroup.add(collarMesh);
+  registerMesh('lidar-turret', collarMesh);
 
-  // Smoked optical glass cylinder drum
+  const turretGlassMat = trackMat(dockGlassMat.clone());
   const drumGeo = trackGeo(new THREE.CylinderGeometry(0.184, 0.19, 0.104, 64));
-  const drumMesh = new THREE.Mesh(drumGeo, glassMat);
+  const drumMesh = new THREE.Mesh(drumGeo, turretGlassMat);
   drumMesh.position.y = 0.053;
   drumMesh.castShadow = true;
   drumMesh.receiveShadow = true;
   turretGroup.add(drumMesh);
+  registerMesh('lidar-turret', drumMesh);
 
-  // Machined gunmetal brushed-steel LiDAR top cap with anisotropy & concentric bump
   const capPts = [
     new THREE.Vector2(0.178, 0.10),
     new THREE.Vector2(0.193, 0.103),
@@ -773,8 +842,9 @@ export function createXiaomiVacuumModel(
   capMesh.castShadow = true;
   capMesh.receiveShadow = true;
   turretGroup.add(capMesh);
+  registerMesh('turret-cap', capMesh);
+  registerAnchor('turret-cap', capMesh, 0, 0.125, 0);
 
-  // Internal optical lens glint inside glass drum
   const lidarSpinner = new THREE.Group();
   lidarSpinner.position.y = 0.054;
   const emitterGeo = trackGeo(new THREE.SphereGeometry(0.014, 12, 12));
@@ -785,13 +855,17 @@ export function createXiaomiVacuumModel(
   emitter.position.set(0, 0, -0.184);
   lidarSpinner.add(emitter);
   turretGroup.add(lidarSpinner);
+  registerAnchor('lidar-turret', turretGroup, 0.14, 0.06, 0.08);
 
   // --------------------------------------------------------------------------
-  // 10. FLUSH RECESSED MOP POD + ARCHED SKIRT BRACKET + MICROFIBER PAD (+34 deg)
+  // 10. FLUSH RECESSED PUSH LATCH + ARCHED MOP BRACKET + MICROFIBER PAD (+34 deg)
   // --------------------------------------------------------------------------
   const mopGroup = new THREE.Group();
   mopGroup.rotation.y = (34 * Math.PI) / 180;
   root.add(mopGroup);
+
+  const pushPodGroup = new THREE.Group();
+  mopGroup.add(pushPodGroup);
 
   const podHousingGeo = trackGeo(new THREE.CylinderGeometry(0.105, 0.108, 0.155, 24));
   podHousingGeo.scale(1.22, 1, 0.52);
@@ -805,7 +879,8 @@ export function createXiaomiVacuumModel(
   const podMesh = new THREE.Mesh(podHousingGeo, podMat);
   podMesh.position.set(0, 0.108, 0.946);
   podMesh.castShadow = true;
-  mopGroup.add(podMesh);
+  pushPodGroup.add(podMesh);
+  registerMesh('push-latch', podMesh);
 
   const pushCapGeo = trackGeo(new THREE.CylinderGeometry(0.056, 0.056, 0.012, 32));
   pushCapGeo.rotateX(Math.PI / 2);
@@ -814,7 +889,8 @@ export function createXiaomiVacuumModel(
   );
   const pushCap = new THREE.Mesh(pushCapGeo, pushCapSideMat);
   pushCap.position.set(0, 0.112, 0.994);
-  mopGroup.add(pushCap);
+  pushPodGroup.add(pushCap);
+  registerMesh('push-latch', pushCap);
 
   const pushFaceGeo = trackGeo(new THREE.CircleGeometry(0.054, 32));
   const pushCapFaceMat = trackMat(
@@ -826,7 +902,8 @@ export function createXiaomiVacuumModel(
   );
   const pushFace = new THREE.Mesh(pushFaceGeo, pushCapFaceMat);
   pushFace.position.set(0, 0.112, 1.001);
-  mopGroup.add(pushFace);
+  pushPodGroup.add(pushFace);
+  registerMesh('push-latch', pushFace);
 
   const pushRingGeo = trackGeo(new THREE.TorusGeometry(0.056, 0.004, 10, 36));
   const pushRingMat = trackMat(
@@ -834,16 +911,22 @@ export function createXiaomiVacuumModel(
   );
   const pushRing = new THREE.Mesh(pushRingGeo, pushRingMat);
   pushRing.position.set(0, 0.112, 1.002);
-  mopGroup.add(pushRing);
+  pushPodGroup.add(pushRing);
+  registerMesh('push-latch', pushRing);
+  registerAnchor('push-latch', pushPodGroup, 0, 0.12, 1.01);
 
-  // Sculpted dark metallic mop arm strut visible above mop disc under arch
+  // Sculpted dark metallic mop arm strut & microfiber pad group (supports 12mm lift + explode)
+  const mopAssembly = new THREE.Group();
+  mopGroup.add(mopAssembly);
+
+  const mopArmMat = trackMat(dockBezelMat.clone());
   const mopArmGeo = trackGeo(new THREE.BoxGeometry(0.26, 0.026, 0.16));
-  const mopArm = new THREE.Mesh(mopArmGeo, chuteBezelMat);
+  const mopArm = new THREE.Mesh(mopArmGeo, mopArmMat);
   mopArm.position.set(-0.21, 0.044, 0.81);
   mopArm.rotation.y = -0.22;
-  mopGroup.add(mopArm);
+  mopAssembly.add(mopArm);
+  registerMesh('mop-module', mopArm);
 
-  // Charcoal microfiber mop pad tucked cleanly under rear-right arch
   const mopPadGeo = trackGeo(new THREE.CylinderGeometry(0.22, 0.23, 0.022, 48));
   const mopPadMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -855,13 +938,197 @@ export function createXiaomiVacuumModel(
   const mopPad = new THREE.Mesh(mopPadGeo, mopPadMat);
   mopPad.position.set(-0.22, 0.014, 0.80);
   mopPad.castShadow = true;
-  mopGroup.add(mopPad);
+  mopAssembly.add(mopPad);
+  registerMesh('mop-module', mopPad);
 
+  const mopRimMat = trackMat(pushRingMat.clone());
   const mopRimGeo = trackGeo(new THREE.TorusGeometry(0.222, 0.0035, 8, 48));
   mopRimGeo.rotateX(Math.PI / 2);
-  const mopRim = new THREE.Mesh(mopRimGeo, pushRingMat);
+  const mopRim = new THREE.Mesh(mopRimGeo, mopRimMat);
   mopRim.position.set(-0.22, 0.025, 0.80);
-  mopGroup.add(mopRim);
+  mopAssembly.add(mopRim);
+  registerMesh('mop-module', mopRim);
+  registerAnchor('mop-module', mopAssembly, -0.22, 0.04, 0.82);
+
+  // --------------------------------------------------------------------------
+  // 10B. INTERNAL ENGINEERING CORE (PCB + SoC, Split Battery Cells, 18,000 Pa Impeller)
+  //      Visible during X-Ray optical cutaway or Exploded assembly modes
+  // --------------------------------------------------------------------------
+  const internalCoreGroup = new THREE.Group();
+  internalCoreGroup.visible = false;
+  root.add(internalCoreGroup);
+
+  const pcbGroup = new THREE.Group();
+  internalCoreGroup.add(pcbGroup);
+
+  const pcbGeo = trackGeo(new THREE.CylinderGeometry(0.76, 0.76, 0.018, 48));
+  const pcbMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x161b22,
+      roughness: 0.42,
+      metalness: 0.35,
+    })
+  );
+  const pcbMesh = new THREE.Mesh(pcbGeo, pcbMat);
+  pcbMesh.position.set(0, 0.145, 0);
+  pcbGroup.add(pcbMesh);
+  registerMesh('soc-mainboard', pcbMesh);
+
+  const socGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.028, 0.24));
+  const socMetalMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xb8c0cc,
+      roughness: 0.22,
+      metalness: 0.9,
+      clearcoat: 0.2,
+    })
+  );
+  const socShield = new THREE.Mesh(socGeo, socMetalMat);
+  socShield.position.set(0, 0.168, -0.14);
+  pcbGroup.add(socShield);
+  registerMesh('soc-mainboard', socShield);
+
+  const socCopperMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xc98a5b,
+      roughness: 0.26,
+      metalness: 0.86,
+    })
+  );
+  const heatPipeGeo = trackGeo(new THREE.BoxGeometry(0.036, 0.016, 0.46));
+  const heatPipe = new THREE.Mesh(heatPipeGeo, socCopperMat);
+  heatPipe.position.set(0.09, 0.168, 0.05);
+  pcbGroup.add(heatPipe);
+  registerMesh('soc-mainboard', heatPipe);
+  registerAnchor('soc-mainboard', pcbGroup, 0, 0.18, -0.14);
+
+  // Twin 5,200 mAh anodized lithium battery cells (expand symmetrically left/right)
+  const batteryLeftGroup = new THREE.Group();
+  const batteryRightGroup = new THREE.Group();
+  internalCoreGroup.add(batteryLeftGroup);
+  internalCoreGroup.add(batteryRightGroup);
+
+  const cellGeo = trackGeo(new THREE.BoxGeometry(0.22, 0.088, 0.42));
+  const batteryCellMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      roughness: 0.36,
+      metalness: 0.55,
+    })
+  );
+  const batteryCopperMat = trackMat(socCopperMat.clone());
+  const terminalGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.02, 0.04));
+
+  for (const bx of [-0.36, 0.36]) {
+    const targetGrp = bx < 0 ? batteryLeftGroup : batteryRightGroup;
+    const cell = new THREE.Mesh(cellGeo, batteryCellMat);
+    cell.position.set(bx, 0.195, -0.22);
+    cell.rotation.y = bx < 0 ? 0.22 : -0.22;
+    targetGrp.add(cell);
+    registerMesh('battery-pack', cell);
+
+    const terminal = new THREE.Mesh(terminalGeo, batteryCopperMat);
+    terminal.position.set(bx * 0.88, 0.242, -0.05);
+    targetGrp.add(terminal);
+    registerMesh('battery-pack', terminal);
+  }
+  registerAnchor('battery-pack', batteryLeftGroup, -0.36, 0.24, -0.22);
+
+  // Rear-center 18,000 Pa brushless cyclone impeller assembly
+  const impellerGroup = new THREE.Group();
+  internalCoreGroup.add(impellerGroup);
+
+  const impellerMetalMat = trackMat(socMetalMat.clone());
+  const turbineBaseMat = trackMat(batteryCellMat.clone());
+
+  const turbineHousingGeo = trackGeo(new THREE.TorusGeometry(0.23, 0.032, 16, 48));
+  turbineHousingGeo.rotateX(Math.PI / 2);
+  const turbineHousing = new THREE.Mesh(turbineHousingGeo, impellerMetalMat);
+  turbineHousing.position.set(0, 0.23, 0.31);
+  impellerGroup.add(turbineHousing);
+  registerMesh('cyclone-impeller', turbineHousing);
+
+  const turbineBaseGeo = trackGeo(new THREE.CylinderGeometry(0.22, 0.24, 0.06, 36));
+  const turbineBase = new THREE.Mesh(turbineBaseGeo, turbineBaseMat);
+  turbineBase.position.set(0, 0.19, 0.31);
+  impellerGroup.add(turbineBase);
+  registerMesh('cyclone-impeller', turbineBase);
+
+  const impellerSpinner = new THREE.Group();
+  impellerSpinner.position.set(0, 0.232, 0.31);
+  impellerGroup.add(impellerSpinner);
+
+  const impellerHub = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.062, 0.075, 0.045, 24)),
+    impellerMetalMat
+  );
+  impellerSpinner.add(impellerHub);
+  registerMesh('cyclone-impeller', impellerHub);
+
+  const bladeGeo = trackGeo(new THREE.BoxGeometry(0.14, 0.034, 0.012));
+  for (let b = 0; b < 10; b++) {
+    const blade = new THREE.Mesh(bladeGeo, impellerMetalMat);
+    const angle = (b / 10) * Math.PI * 2;
+    blade.position.set(Math.cos(angle) * 0.12, 0, Math.sin(angle) * 0.12);
+    blade.rotation.y = -angle + 0.45;
+    blade.rotation.x = 0.26;
+    impellerSpinner.add(blade);
+    registerMesh('cyclone-impeller', blade);
+  }
+  registerAnchor('cyclone-impeller', impellerGroup, 0, 0.26, 0.31);
+
+  // Optical X-Ray Fresnel Wireframe Silhouette Shell
+  const xrayShellGroup = new THREE.Group();
+  xrayShellGroup.visible = false;
+  root.add(xrayShellGroup);
+
+  const xrayShellMat = trackMat(
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uOpacity: { value: 0 },
+        uColor: { value: new THREE.Color(0x0ea5e9) },
+      },
+      vertexShader: `
+        varying vec3 vNormal;
+        varying vec3 vViewPos;
+        void main() {
+          vNormal = normalize(normalMatrix * normal);
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vViewPos = mv.xyz;
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: `
+        uniform float uOpacity;
+        uniform vec3 uColor;
+        varying vec3 vNormal;
+        varying vec3 vViewPos;
+        void main() {
+          vec3 viewDir = normalize(-vViewPos);
+          float rim = 1.0 - abs(dot(viewDir, vNormal));
+          float fresnel = pow(clamp(rim, 0.0, 1.0), 2.4);
+          gl_FragColor = vec4(uColor, fresnel * uOpacity);
+        }
+      `,
+    })
+  );
+
+  const xrayOuterWall = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(1.015, 1.015, 0.42, 64, 1, true)),
+    xrayShellMat
+  );
+  xrayOuterWall.position.y = 0.255;
+  xrayShellGroup.add(xrayOuterWall);
+
+  const xrayTopRing = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(0.91, 0.008, 8, 64)),
+    xrayShellMat
+  );
+  xrayTopRing.rotation.x = Math.PI / 2;
+  xrayTopRing.position.y = 0.46;
+  xrayShellGroup.add(xrayTopRing);
 
   // --------------------------------------------------------------------------
   // 11. EXTENDING SIDE-BRUSH ARM + DENSE 3-ARM BRISTLE FANS (Front-Right, +52 deg)
@@ -887,6 +1154,7 @@ export function createXiaomiVacuumModel(
   const armBase = new THREE.Mesh(armBaseGeo, armBaseMat);
   armBase.position.y = 0.022;
   brushMount.add(armBase);
+  registerMesh('side-brush', armBase);
 
   const pivotCapGeo = trackGeo(new THREE.CylinderGeometry(0.052, 0.052, 0.006, 24));
   const pivotCapMat = trackMat(
@@ -899,6 +1167,7 @@ export function createXiaomiVacuumModel(
   const pivotCap = new THREE.Mesh(pivotCapGeo, pivotCapMat);
   pivotCap.position.y = 0.045;
   brushMount.add(pivotCap);
+  registerMesh('side-brush', pivotCap);
 
   const sideBrushGroup = new THREE.Group();
   sideBrushGroup.position.y = 0.006;
@@ -911,6 +1180,7 @@ export function createXiaomiVacuumModel(
   );
   const hubMesh = new THREE.Mesh(hubGeo, brushMat);
   sideBrushGroup.add(hubMesh);
+  registerMesh('side-brush', hubMesh);
 
   const stemGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.012, 0.02));
   const strandGeo = trackGeo(new THREE.CylinderGeometry(0.0036, 0.0022, 0.21, 6));
@@ -924,6 +1194,7 @@ export function createXiaomiVacuumModel(
     stem.position.set(0.15, 0, 0);
     stem.castShadow = true;
     armWrapper.add(stem);
+    registerMesh('side-brush', stem);
 
     for (let s = -4; s <= 4; s++) {
       const fanAngle = s * 0.068;
@@ -935,14 +1206,151 @@ export function createXiaomiVacuumModel(
         -Math.sin(fanAngle) * 0.1
       );
       armWrapper.add(strand);
+      registerMesh('side-brush', strand);
     }
 
     sideBrushGroup.add(armWrapper);
   }
+  registerAnchor('side-brush', brushMount, 0, 0.05, 0);
 
   // --------------------------------------------------------------------------
-  // FINISH SWITCHER & RESOURCE CLEANUP
+  // FINISH, FULL EXPLODED ASSEMBLY, HIGHLIGHTING, X-RAY SHELL & 12MM MOP LIFT
   // --------------------------------------------------------------------------
+  let currentExplode = 0;
+  let currentXRay = 0;
+  let currentMopLift = 0;
+  let lastXRayActive = false;
+
+  const syncMopPosition = () => {
+    mopAssembly.position.set(0, currentMopLift * 0.085 + currentExplode * 0.04, currentExplode * 0.52);
+  };
+
+  const syncInternalVisibility = () => {
+    internalCoreGroup.visible = currentExplode > 0.01 || currentXRay > 0.01;
+  };
+
+  const setExplode = (progress: number) => {
+    const e = THREE.MathUtils.clamp(progress, 0, 1);
+    currentExplode = e;
+
+    // 1. Radial perimeter subsystems fan outward cleanly along their mounting normals
+    frontOpticsGroup.position.set(0, e * 0.22, -e * 0.54);
+    louverGroup.position.set(
+      Math.sin(louverAngleRad) * e * 0.42,
+      e * 0.14,
+      Math.cos(louverAngleRad) * e * 0.42
+    );
+    sideSensorGroup.position.set(
+      Math.sin(sideSensorAngleRad) * e * 0.44,
+      e * 0.18,
+      Math.cos(sideSensorAngleRad) * e * 0.44
+    );
+    dockGroup.position.set(0, e * 0.16, e * 0.48);
+    pushPodGroup.position.set(0, e * 0.22, e * 0.34);
+
+    const brushRadial = 0.89 + e * 0.46;
+    brushMount.position.set(
+      Math.sin(brushMountAngle) * brushRadial,
+      0.032 + e * 0.08,
+      -Math.cos(brushMountAngle) * brushRadial
+    );
+
+    // 2. Floating bumper collar & rear shoulder rim open around the chassis
+    bumperMesh.position.set(0, e * 0.34, -e * 0.22);
+    rearRimMesh.position.set(0, e * 0.34, e * 0.14);
+    gapChannel.position.y = 0.443 + e * 0.34;
+
+    // 3. Internal core sub-assemblies separate vertically and laterally above the tub
+    pcbGroup.position.set(0, e * 0.38, 0);
+    batteryLeftGroup.position.set(-e * 0.34, e * 0.48, -e * 0.06);
+    batteryRightGroup.position.set(e * 0.34, e * 0.48, -e * 0.06);
+    impellerGroup.position.set(0, e * 0.54, e * 0.14);
+
+    // 4. Upper enclosure, control deck, dToF optical drum & machined cap lift cleanly in tiers
+    lidMesh.position.set(0, e * 0.58, 0);
+    islandMesh.position.set(0, 0.483 + e * 0.78, -0.32 - e * 0.10);
+    turretGroup.position.set(0, 0.484 + e * 0.80, -0.11);
+    capMesh.position.set(0, e * 0.30, 0);
+
+    syncMopPosition();
+    syncInternalVisibility();
+  };
+
+  const setHighlightedComponent = (
+    selectedId: VacuumComponentId | null,
+    hoveredId: VacuumComponentId | null
+  ) => {
+    componentMaterials.forEach((mats, id) => {
+      const isSelected = id === selectedId;
+      const isHovered = id === hoveredId;
+      mats.forEach((mat) => {
+        if (isSelected) {
+          mat.emissive.setHex(0x0284c7);
+          mat.emissiveIntensity = 0.42;
+        } else if (isHovered) {
+          mat.emissive.setHex(0x38bdf8);
+          mat.emissiveIntensity = 0.22;
+        } else {
+          mat.emissive.setHex(0x000000);
+          mat.emissiveIntensity = 0;
+        }
+      });
+    });
+  };
+
+  const getComponentAnchor = (id: VacuumComponentId, out: THREE.Vector3): boolean => {
+    const anchor = componentAnchors.get(id);
+    if (!anchor) return false;
+    anchor.getWorldPosition(out);
+    return true;
+  };
+
+  const setXRay = (intensity: number) => {
+    const x = THREE.MathUtils.clamp(intensity, 0, 1);
+    currentXRay = x;
+    const isActive = x > 0.01;
+
+    if (isActive !== lastXRayActive) {
+      lastXRayActive = isActive;
+      wallMat.transparent = isActive;
+      wallMat.depthWrite = !isActive;
+      wallMat.needsUpdate = true;
+
+      bumperMat.transparent = isActive;
+      bumperMat.depthWrite = !isActive;
+      bumperMat.needsUpdate = true;
+
+      lidMat.transparent = isActive;
+      lidMat.depthWrite = !isActive;
+      lidMat.needsUpdate = true;
+
+      islandMat.transparent = isActive;
+      islandMat.needsUpdate = true;
+    }
+
+    if (isActive) {
+      wallMat.opacity = 1 - x * 0.84;
+      bumperMat.opacity = 1 - x * 0.80;
+      lidMat.opacity = 1 - x * 0.86;
+      islandMat.opacity = 1 - x * 0.56;
+      xrayShellGroup.visible = true;
+      xrayShellMat.uniforms.uOpacity.value = x * 0.58;
+    } else {
+      wallMat.opacity = 1;
+      bumperMat.opacity = 1;
+      lidMat.opacity = 1;
+      islandMat.opacity = 1;
+      xrayShellGroup.visible = false;
+    }
+
+    syncInternalVisibility();
+  };
+
+  const setMopLift = (lift01: number) => {
+    currentMopLift = THREE.MathUtils.clamp(lift01, 0, 1);
+    syncMopPosition();
+  };
+
   const setFinish = (nextFinish: VacuumFinish) => {
     const nextIsObsidian = nextFinish === 'obsidian';
     const prevTextures = currentTextures;
@@ -996,7 +1404,14 @@ export function createXiaomiVacuumModel(
     root,
     sideBrushGroup,
     lidarSpinner,
+    impellerSpinner,
+    selectableMeshes,
     setFinish,
+    setExplode,
+    setXRay,
+    setMopLift,
+    setHighlightedComponent,
+    getComponentAnchor,
     dispose,
   };
 }
